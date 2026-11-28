@@ -16,6 +16,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "book/highlighting/intellij-light.json"
+PRIMARY_ENTRIES = ("revision/learning.tex", "revision/lab-book.tex")
+
 CODE = re.compile(
     r"\\begin\{minted\}(?:\[[^\]]*\])?\{mars-idea\}\n(.*?)\\end\{minted\}", re.S
 )
@@ -174,17 +176,71 @@ def build_lock(build_dir):
         yield
 
 
-def build(entry):
+def output_directory(entry):
+    """The original manuscript can never overwrite a current reading copy."""
+    if Path(entry) == Path("main.tex"):
+        return ROOT / "build/archive/initial-draft"
+    return ROOT / "build/native"
+
+
+def promote_learning_pdf(pdf):
+    """Publish the current learning book at the familiar main.pdf path, without data loss."""
     build_dir = ROOT / "build/native"
+    primary = build_dir / "main.pdf"
+    receipt = build_dir / "primary-main.json"
+    previous = json.loads(receipt.read_text()) if receipt.exists() else {}
+    current_digest = (
+        hashlib.sha256(primary.read_bytes()).hexdigest() if primary.exists() else None
+    )
+    if current_digest is not None and current_digest != previous.get("sha256"):
+        archive = output_directory("main.tex")
+        archive.mkdir(parents=True, exist_ok=True)
+        for path in sorted(
+            {*build_dir.glob("main.*"), *build_dir.glob("main-pass-*.log")}
+        ):
+            target = archive / path.name
+            if target.exists():
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                if hashlib.sha256(target.read_bytes()).hexdigest() == digest:
+                    path.unlink()
+                    continue
+                target = archive / f"{path.stem}-{digest}{path.suffix}"
+            path.replace(target)
+    temporary = build_dir / ".main.pdf.new"
+    shutil.copy2(pdf, temporary)
+    temporary.replace(primary)
+    receipt.write_text(
+        json.dumps(
+            {
+                "entry": PRIMARY_ENTRIES[0],
+                "sha256": hashlib.sha256(primary.read_bytes()).hexdigest(),
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    print(f"Primary instruction book: {primary}")
+    return primary
+
+
+def build(entry=None):
+    if entry is None:
+        for current in PRIMARY_ENTRIES:
+            build(current)
+        return (ROOT / "build/native/main.pdf", ROOT / "build/native/lab-book.pdf")
+    build_dir = output_directory(entry)
     build_dir.mkdir(parents=True, exist_ok=True)
-    with build_lock(build_dir):
+    # Migration into the legacy archive must not race an explicit archive build.
+    lock_dir = ROOT / "build/native"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    with build_lock(lock_dir):
         return _build_locked(entry)
 
 
 def _build_locked(entry):
     validate(entry)
     fonts = check_fonts()
-    build_dir = ROOT / "build/native"
+    build_dir = output_directory(entry)
     build_dir.mkdir(parents=True, exist_ok=True)
     for path, _ in sources(entry):
         (build_dir / path.relative_to(ROOT).parent).mkdir(parents=True, exist_ok=True)
@@ -268,6 +324,8 @@ def _build_locked(entry):
     ).stdout
     if "<MINTED>" in text:
         raise ValueError("Minted placeholder remains; the PDF is incomplete")
+    if entry == PRIMARY_ENTRIES[0]:
+        promote_learning_pdf(pdf)
     print(pdf)
     return pdf
 
@@ -467,12 +525,14 @@ def main():
             "drafts/cbor-record-figure.tex",
             "drafts/cbor-pipeline-figure.tex",
         ],
-        default="main.tex",
+        default=None,
+        help="Default: both current books. Explicit main.tex builds the archived initial draft.",
     )
     args = parser.parse_args()
     try:
         if args.action == "validate":
-            validate(args.entry)
+            for entry in ([args.entry] if args.entry else PRIMARY_ENTRIES):
+                validate(entry)
         elif args.action == "export-input":
             export_input()
         else:

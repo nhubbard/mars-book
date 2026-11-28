@@ -2,9 +2,10 @@
 
 ## Editable publication source
 
-`main.tex` and its ordinary `includes/` files are the publication authority. Edit them
-directly. Each chapter has a master include file and separate passages, microsteps,
-worked fixtures, and figure sources. Insert an author's passage with `\input` anywhere
+The current publication authorities are `revision/learning.tex` and
+`revision/lab-book.tex`, with directly edited includes under `revision/`. The
+original `main.tex` and `includes/` remain the historical draft. Each chapter has
+a master include file and separate passages, worked fixtures, and figure sources. Insert an author's passage with `\input` anywhere
 in that sequence; it needs no JSON anchor or layout schema. `includes/metadata.tex`
 and `includes/frontmatter.tex` are editable MARS-specific frontmatter.
 
@@ -39,7 +40,12 @@ python3 tools/book.py build --entry specimen.tex
 python3 tools/book.py build
 ```
 
-Output is `build/native/specimen.pdf` or `build/native/main.pdf`. The build uses ordinary
+The default build compiles both current books: `build/native/main.pdf` and
+`build/native/lab-book.pdf`. `build/native/learning.pdf` remains a compatibility
+copy of the instruction book. The specimen writes `build/native/specimen.pdf`.
+Explicit `--entry main.tex` builds the original manuscript only under
+`build/archive/initial-draft/`, so it cannot overwrite a current reading copy.
+The historical chapter build notes below retain their original scope. The build uses ordinary
 restricted shell escape for the pinned minted helper. It keeps TeX caches and auxiliary
 files under `build/`, checks the selected math font, validates every assembly export,
 invalidates highlighting caches when their inputs change, and repeats LuaLaTeX until

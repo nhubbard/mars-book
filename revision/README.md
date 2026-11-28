@@ -52,13 +52,17 @@ original package prerequisites from revised introductory exercises. The
 
 ## Reading the current proofs
 
-For restructuring review, open these local build outputs:
+Run `python3 tools/book.py build` from the repository root to compile both current
+books. Open these local build outputs:
 
 | Reading | PDF |
 | --- | --- |
-| Main book, chapters 1–27 and navigation (201 PDF pages) | [build/native/learning.pdf](../build/native/learning.pdf) |
+| Main book, chapters 1–27 and navigation (201 PDF pages) | [build/native/main.pdf](../build/native/main.pdf) |
 | Lab supplements 1–27, companions and navigation (245 PDF pages) | [build/native/lab-book.pdf](../build/native/lab-book.pdf) |
 | PCM mixing and H.263 reconstruction pilots | [build/native/advanced-pilots.pdf](../build/native/advanced-pilots.pdf) |
+
+`build/native/learning.pdf` remains a compatibility copy of the instruction book.
+The original full draft builds only into `build/archive/initial-draft/`.
 
 The main book retains 189 numbered chapter pages and the lab book 232. The
 remaining pages provide title/usage matter, contents, glossary and subject index.
