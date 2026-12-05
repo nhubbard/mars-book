@@ -1,6 +1,7 @@
 .data
 values: .word 3, 5, 7, 9
-sum:    .word 0
+.align 3
+sum:    .dword 0
 
 .text
 .globl main
@@ -18,6 +19,6 @@ loop:
     bc loop
 done:
     la $t4, sum
-    sw $t2, 0($t4)
+    sd $t2, 0($t4)
     li $v0, 10
     syscall

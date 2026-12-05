@@ -1,6 +1,8 @@
 .text
 .globl main
 main:
+    dli $t0, -16
+    and $sp, $sp, $t0
     li $a0, 7
     li $a1, 5
     balc add_two

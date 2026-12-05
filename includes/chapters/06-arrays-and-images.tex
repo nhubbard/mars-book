@@ -29,11 +29,11 @@ store use that computed address; neither invents an implicit array index.
 
 \begin{MARSGroupedComparison}{Increase element two by ten}
 \begin{MARSCompareGroup}{Find the addressed element}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int index = 2;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     li $t0, 2
     dsll $t1, $t0, 2
@@ -42,11 +42,11 @@ int index = 2;
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Read, change, and store that one word}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 values[index] += 10;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     lw $t4, 0($t3)
     addiu $t4, $t4, 10
@@ -81,13 +81,13 @@ these four values; they do not prescribe Java's storage layout.
 
 \begin{MARSGroupedComparison}{Sum four signed integers}
 \begin{MARSCompareGroup}{Prepare array, bound, and sum}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int[] values = {3, 5, 7, 9};
 long sum = 0;
 int i = 0;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     la $t0, values
     li $t1, 4
@@ -95,12 +95,12 @@ int i = 0;
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Test before reading the next element}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 while (i < values.length) {
     sum += values[i];
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 loop:
     beqzc $t1, done
@@ -110,12 +110,12 @@ loop:
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Advance and return to the test}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
     i++;
 }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     daddiu $t0, $t0, 4
     addiu $t1, $t1, -1
@@ -132,15 +132,17 @@ That one-past address is a boundary for comparison, not a valid element to
 read. At the start of each iteration, the count states how many elements
 remain and the pointer names the next one.
 
-The complete program includes the declarations and stores the final sum
-in a separate word. Its first zero test occurs before any element load.
+The complete program includes the declarations and stores the 64-bit sum
+in a separate aligned doubleword. Its first zero test occurs before any
+element load.
 
 \Needspace{28\baselineskip}
 \MARSCodeLabel{A complete four-word sum}
 \begin{minted}{mars-idea}
 .data
 values: .word 3, 5, 7, 9
-sum:    .word 0
+.align 3
+sum:    .dword 0
 
 .text
 .globl main
@@ -158,7 +160,7 @@ loop:
     bc loop
 done:
     la $t4, sum
-    sw $t2, 0($t4)
+    sd $t2, 0($t4)
     li $v0, 10
     syscall
 \end{minted}
@@ -168,6 +170,36 @@ each access. Pointer traversal advances an address directly. Both need the
 same bounds: $0\leq i<4$ here. The address calculation uses full-width
 pointer arithmetic; the small count can use a word operation.
 
+Here is an indexed alternative for the same four values. In the complete
+program above, replace the instructions from \texttt{la \$t0, values}
+through \texttt{bc loop} with this fragment; keep \texttt{done:} and the
+store and exit that follow it. The array declaration supplies the unchanged
+base address. \texttt{\$t1} is the increasing element index, and the explicit
+bound is four. The test precedes every load, including the first.
+
+\MARSCodeLabel{Alternative: sum with an index and a fixed base}
+\begin{minted}{mars-idea}
+    la $t0, values
+    move $t1, $zero
+    move $t2, $zero
+indexed_test:
+    slti $t6, $t1, 4
+    beqzc $t6, done
+    nop
+    dsll $t4, $t1, 2
+    daddu $t5, $t0, $t4
+    lw $t3, 0($t5)
+    daddu $t2, $t2, $t3
+    addiu $t1, $t1, 1
+    bc indexed_test
+\end{minted}
+
+\texttt{dsll} multiplies the index by the four-byte element width; the
+full-width \texttt{daddu} then forms the effective address. This version
+recomputes an address from the fixed base on each visit, whereas the first
+version advances its pointer by four bytes after each load. Both leave 24
+in \texttt{\$t2} and store it at \texttt{sum}.
+
 \section{Copy and search ordinary values}
 
 A copy needs two addresses: one for the next source word and one for the next
@@ -176,22 +208,39 @@ both by four. The two arrays occupy separate storage; changing one copy
 afterward does not update the other. In Java, the array creation supplies
 space; in this assembly source \texttt{copy: .space 16} reserves it.
 
-\begin{MARSComparison}{Copy four words}
-\MARSJavaColumn
+\begin{MARSGroupedComparison}{Copy four words}
+\begin{MARSCompareGroup}{Prepare two pointers and a four-word count}
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int[] copy = new int[4];
-for (int i = 0; i < 4; i++) {
-    copy[i] = values[i];
-}
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     la $t0, values
     la $t1, copy
     li $t2, 4
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test before reading or writing}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+for (int i = 0; i < 4; i++) {
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
 copy_loop:
     beqzc $t2, search_setup
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Copy one word, then advance both pointers}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+    copy[i] = values[i];
+}
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     lw $t3, 0($t0)
     sw $t3, 0($t1)
     daddiu $t0, $t0, 4
@@ -199,7 +248,8 @@ copy_loop:
     addiu $t2, $t2, -1
     bc copy_loop
 \end{minted}
-\end{MARSComparison}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
 
 After four iterations, both pointers are one word past their arrays and the
 count is zero. The branch prevents a fifth load or store. The four words at
@@ -208,18 +258,29 @@ keeping a separate index. Initialize the result to $-1$ for ``not found'';
 replace it only on a match. The \texttt{bnec} path skips the assignment
 when the loaded word differs from 7.
 
-\begin{MARSComparison}{Find the first matching index}
-\MARSJavaColumn
+\begin{MARSGroupedComparison}{Find the first matching index}
+\begin{MARSCompareGroup}{Reset the span and prepare a missing result}
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int found = -1;
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
+search_setup:
+    la $t0, values
+    li $t2, 4
+    move $t4, $zero
+    li $t5, -1
+    li $t6, 7
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test the bound and compare one word}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
 for (int i = 0; i < 4; i++) {
     if (values[i] == 7) {
-        found = i;
-        break;
-    }
-}
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 search_loop:
     beqzc $t2, done
@@ -227,18 +288,39 @@ search_loop:
     lw $t3, 0($t0)
     bnec $t3, $t6, search_next
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Keep the first match and leave the loop}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+        found = i;
+        break;
+    }
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     move $t5, $t4
     bc done
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Advance only after a nonmatch}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+}
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
 search_next:
     daddiu $t0, $t0, 4
     addiu $t4, $t4, 1
     addiu $t2, $t2, -1
     bc search_loop
 \end{minted}
-\end{MARSComparison}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
 
-The right column starts after setup has reset the source pointer and count,
-set index \texttt{\$t4} to zero, result \texttt{\$t5} to $-1$, and target
+The right column includes setup that resets the source pointer and count,
+sets index \texttt{\$t4} to zero, result \texttt{\$t5} to $-1$, and target
 \texttt{\$t6} to 7. The complete
 \texttt{code/labs/array-copy-search.asm} includes that setup and a normal
 exit. It leaves index 2 in \texttt{\$t5}; changing the target to a missing
@@ -267,13 +349,13 @@ internal array-object layout.
 
 \begin{MARSGroupedComparison}{Sum a caller-supplied span}
 \begin{MARSCompareGroup}{Start with a zero result; handle the empty case}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 static long sum(int[] a, int count) {
     long total = 0;
     if (count == 0) return total;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 sum_words:
     move $v0, $zero
@@ -281,14 +363,15 @@ sum_words:
     nop
 \end{minted}
 \end{MARSCompareGroup}
+\Needspace{23\baselineskip}
 \begin{MARSCompareGroup}{Read exactly count words and advance}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
     for (int i = 0; i < count; i++) {
         total += a[i];
     }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 sum_loop:
     lw $t0, 0($a0)
@@ -300,12 +383,12 @@ sum_loop:
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Return the accumulated result}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
     return total;
 }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 sum_done:
     jrc $ra
@@ -316,7 +399,9 @@ sum_done:
 The following two stages form one complete runnable source. The caller
 first uses all four words, then calls again with count zero. The second
 base pointer is zero to make an accidental first load immediately
-apparent during debugging.
+apparent during debugging. Before either call, the opening mask aligns
+\texttt{\$sp} to the 16-byte boundary required by the course calling
+convention described in Chapter 5.
 
 \MARSCodeLabel{Array-function program: data and two calls}
 \begin{minted}{mars-idea}
@@ -326,6 +411,8 @@ values: .word 3, 5, 7, 9
 .text
 .globl main
 main:
+    dli $t0, -16
+    and $sp, $sp, $t0
     la $a0, values
     li $a1, 4
     balc sum_words
@@ -338,6 +425,7 @@ main:
     syscall
 \end{minted}
 
+\Needspace{18\baselineskip}
 \MARSCodeLabel{Array-function program: the bounded leaf function}
 \begin{minted}{mars-idea}
 sum_words:
@@ -586,6 +674,7 @@ The framebuffer remains first in static data so that the Bitmap Display's
 the complete program. The eight source bytes need not be aligned individually;
 they are read as bytes. Both guards are separate objects to preserve.
 
+\Needspace{13\baselineskip}
 \MARSCodeLabel{A packed source and a word-per-pixel destination}
 \begin{minted}{mars-idea}
 # mars:tool bitmap width=128 height=64 unitWidth=8 unitHeight=8 base=static_data

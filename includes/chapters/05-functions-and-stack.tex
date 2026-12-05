@@ -37,11 +37,11 @@ add_two:
 
 \begin{MARSGroupedComparison}{Two calls, two continuations}
 \begin{MARSCompareGroup}{First call: prepare, call, retain}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long first = addTwo(7, 5);
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     li $a0, 7
     li $a1, 5
@@ -50,11 +50,11 @@ long first = addTwo(7, 5);
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Second call: the same body, a new return address}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long second = addTwo(10, 2);
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     li $a0, 10
     li $a1, 2
@@ -77,7 +77,10 @@ print, or alter its inputs.
 Here is the complete source, including the entry point and exit. The exit
 occurs before the function body in source order: once \texttt{main} has
 finished its two calls, it must terminate rather than fall through into
-\texttt{add\_two} without a valid new return address.
+\texttt{add\_two} without a valid new return address. The two opening
+instructions align the stack pointer to the 16-byte boundary required by
+our course convention before the first call. The later stack discussion
+explains why this setup is needed.
 
 \Needspace{23\baselineskip}
 \MARSCodeLabel{A complete two-call leaf-function program}
@@ -85,6 +88,8 @@ finished its two calls, it must terminate rather than fall through into
 .text
 .globl main
 main:
+    dli $t0, -16
+    and $sp, $sp, $t0
     li $a0, 7
     li $a1, 5
     balc add_two
@@ -103,6 +108,13 @@ add_two:
 \end{minted}
 
 \input{includes/figures/control/two-call-returns}
+
+The caller keeps the first result in \texttt{\$s0} while the second call
+reuses \texttt{\$v0}. It keeps the second result in \texttt{\$s1}. Under
+our software calling convention, a called function preserves saved registers
+such as \texttt{\$s0} and \texttt{\$s1}; this leaf function does not use
+them at all. The convention, rather than the processor, makes them suitable
+for values that must survive a call.
 
 \begin{MARSExercise}{Change a caller, not the function}
 Predict the two results if the second call receives 10 and 3. Change only
@@ -477,6 +489,7 @@ Save the following driver followed by \texttt{reverse\_pair} and
 download is in \texttt{code/labs}; it has exactly those three parts.
 Select MIPS64 Release 6 and the Default memory layout.
 
+\Needspace{27\baselineskip}
 \MARSCodeLabel{Prepare two inputs, call the pair routine and store its results}
 \begin{minted}{mars-idea}
 .data
@@ -572,11 +585,11 @@ to inspect.
 
 \begin{MARSGroupedComparison}{Base case and recursive step}
 \begin{MARSCompareGroup}{Test the base case before reserving a frame}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 if (n == 0) return 0;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 sum_to:
     beqzc $a0, base_case
@@ -584,11 +597,11 @@ sum_to:
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Keep this invocation's argument and continuation}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long smaller = sumTo(n - 1);
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     daddiu $sp, $sp, -16
     sd $ra, 8($sp)
@@ -598,11 +611,11 @@ long smaller = sumTo(n - 1);
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Combine the returned sum and restore this frame}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 return n + smaller;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     ld $t0, 0($sp)
     daddu $v0, $v0, $t0

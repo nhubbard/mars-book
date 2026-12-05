@@ -4,6 +4,8 @@ values: .word 3, 5, 7, 9
 .text
 .globl main
 main:
+    dli $t0, -16
+    and $sp, $sp, $t0
     la $a0, values
     li $a1, 4
     balc sum_words

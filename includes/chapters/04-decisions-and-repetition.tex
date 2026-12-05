@@ -101,13 +101,13 @@ program makes the paths runnable.
 
 \begin{MARSGroupedComparison}{Choose the larger small integer}
 \begin{MARSCompareGroup}{Prepare inputs and a result}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long a = 3;
 long b = 5;
 long larger;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     li $t0, 3
     li $t1, 5
@@ -115,11 +115,11 @@ long larger;
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Evaluate the condition}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 if (a < b) {
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     slt $t2, $t0, $t1
     beqzc $t2, use_a
@@ -127,35 +127,35 @@ if (a < b) {
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Take the true path and skip the other assignment}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
     larger = b;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     move $t3, $t1
     bc chosen
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Take the false path when the test fails}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 } else {
     larger = a;
 }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 use_a:
     move $t3, $t0
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Both paths join with one result}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 // Both paths have assigned larger.
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 chosen:
 \end{minted}
@@ -219,45 +219,61 @@ either completed path from falling into the next path.
 
 \begin{MARSGroupedComparison}{Three-way signed ordering}
 \begin{MARSCompareGroup}{Try the first condition}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int order;
 if (a < b) {
-    order = -1;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     slt $t3, $t0, $t1
     beqzc $t3, try_greater
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Assign minus one and skip the other paths}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+    order = -1;
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     li $t4, -1
     bc ordered
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{The second test runs only after the first fails}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 } else if (a > b) {
-    order = 1;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 try_greater:
     slt $t3, $t1, $t0
     beqzc $t3, equal
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Assign plus one and skip equality}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+    order = 1;
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     li $t4, 1
     bc ordered
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Equality falls through; the other paths rejoin}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 } else {
     order = 0;
 }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
 equal:
     move $t4, $zero
@@ -276,12 +292,12 @@ control path.
 
 \begin{MARSGroupedComparison}{Short-circuit AND}
 \begin{MARSCompareGroup}{Prepare the result and test the left operand}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 int both = 0;
 if (a > 0 && b > 0) {
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     move $t5, $zero
     slt $t3, $zero, $t0
@@ -290,16 +306,25 @@ if (a > 0 && b > 0) {
 \end{minted}
 \end{MARSCompareGroup}
 \begin{MARSCompareGroup}{Test the right operand only if needed}
-\MARSJavaColumn
+\MARSGroupedJavaColumn
 \begin{minted}{java}
-    both = 1;
-}
+// Only reached when a > 0.
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     slt $t3, $zero, $t1
     beqzc $t3, after_both
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Assign only after both tests pass}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+    both = 1;
+}
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     li $t5, 1
 after_both:
 \end{minted}
@@ -330,29 +355,47 @@ A loop repeats only when some state changes before the next test. Start with
 $count=4$ and $sum=0$. Each iteration adds the current count, decrements it,
 and returns to the test. The result should be $4+3+2+1=10$.
 
-\begin{MARSComparison}{A descending while loop}
-\MARSJavaColumn
+\begin{MARSGroupedComparison}{A descending while loop}
+\begin{MARSCompareGroup}{Initialize the counter and sum}
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long count = 4;
 long sum = 0;
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 4
+    move $t1, $zero
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test before entering the body}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
 while (count != 0) {
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
+loop:
+    beqzc $t0, finished
+    nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Accumulate, decrement, and repeat}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
     sum += count;
     count--;
 }
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
-    li $t0, 4
-    move $t1, $zero
-loop:
-    beqzc $t0, finished
-    nop
     daddu $t1, $t1, $t0
     daddiu $t0, $t0, -1
     bc loop
 finished:
 \end{minted}
-\end{MARSComparison}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
 
 The complete source adds \texttt{.text}, \texttt{main}, and a normal exit to
 this fragment; it is \texttt{code/labs/countdown-sum.asm}. At each visit to
@@ -401,28 +444,47 @@ translation, \texttt{\$t0} is \texttt{i}, \texttt{\$t1} is \texttt{sum},
 and \texttt{\$t2} holds the Boolean result of a signed less-than test.
 The fragments can replace the loop in the complete counter harness.
 
-\begin{MARSComparison}{A count-up for loop}
-\MARSJavaColumn
+\begin{MARSGroupedComparison}{A count-up for loop}
+\begin{MARSCompareGroup}{Initialize the sum and index}
+\MARSGroupedJavaColumn
 \begin{minted}{java}
 long sum = 0;
-for (long i = 0; i < 3; i++) {
-    sum += i;
-}
+long i = 0;
 \end{minted}
-\MARSAssemblyColumn
+\MARSGroupedAssemblyColumn
 \begin{minted}{mars-idea}
     move $t1, $zero
     move $t0, $zero
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test the exclusive bound before the body}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+for (; i < 3; i++) {
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
 for_test:
     slti $t2, $t0, 3
     beqzc $t2, for_done
     nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Add the current index, increment, and repeat}
+\MARSGroupedJavaColumn
+\begin{minted}{java}
+    sum += i;
+}
+\end{minted}
+\MARSGroupedAssemblyColumn
+\begin{minted}{mars-idea}
     daddu $t1, $t1, $t0
     daddiu $t0, $t0, 1
     bc for_test
 for_done:
 \end{minted}
-\end{MARSComparison}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
 
 A Java \texttt{do/while} performs its body before its first test, so it
 executes at least once. The corresponding assembly test comes after the
