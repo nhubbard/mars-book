@@ -6,7 +6,7 @@ package ID, version, target and activity count. **Import lab** opens the assignm
 and source in the current project. Canceling either dialog leaves no working copy.
 
 Use the revised native unit named by the written lab. The current editions and
-archive filenames are listed in [the native unit index](../revision/native-unit-index.json).
+archive filenames are listed in [the native unit index](../lessons/index.json).
 The original project distributions remain available for their original assignments;
 their old step metadata does not create a native lesson.
 
@@ -62,7 +62,7 @@ submission grading are separate services.
 Build one revised archive with:
 
 ```sh
-python3 tools/native_lesson.py revision/lessons/018-bytecode-machine \
+python3 tools/native_lesson.py lessons/018-bytecode-machine \
   --output build/018-bytecode-machine-0.1.0-student.zip
 ```
 

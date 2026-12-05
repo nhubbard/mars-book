@@ -1,6 +1,8 @@
 # H.263 chapter contract and implementation boundary
 
-Current completion status is recorded in [initial-draft-status.md](initial-draft-status.md). All 35 initial chapter compositions and 144 IDE figures are complete. Earlier progress notes below retain their historical counts and pending-work statements. Human substantive editing and accessibility review remain separate work.
+The restricted profile below is the assignment contract; see `lessons/035-h263/package/` for current exported material. The chronological implementation and measurement paragraphs retain historical evidence, not current completion claims. The original acceptance and status records are indexed in [the documentation guide](README.md). Human substantive editing and accessibility review remain separate work.
+
+The historical grader binding is `6c66f10175b366e2bdae37d3d8420b29a2a17b0c`; consult current manifests for the applicable package environment before running checks.
 
 Chapters 33 and 34 have their initial text, student/instructor distributions and
 all five PNG/six video IDE figure plans completed before this work begins. Chapter
@@ -18,7 +20,7 @@ coefficient emission, local reconstruction accuracy, mode selection and final
 quality acceptance still require implementation and independent checks; a
 picture-header inspector is not the complete conformance gate.
 
-The input contract is in `drafts/h263-fixtures/README.md`: 176-by-144 Y and 88-by-72
+The input contract is in [the fixture README](../lessons/035-h263/package/construction/h263-fixtures/README.md): 176-by-144 Y and 88-by-72
 Cb/Cr planes, 8-bit planar Y/Cb/Cr order, tight rows, 38016 bytes/picture, nominal
 limited sample ranges and 12:11 sample aspect ratio. Timing is exact integer
 baseline clock steps. The candidate default is eight pictures at 5000/1001 Hz,

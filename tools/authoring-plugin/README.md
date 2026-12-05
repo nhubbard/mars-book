@@ -2,7 +2,7 @@
 
 This is a separate IntelliJ plugin depending on the packaged MARS plugin. It does not
 add a trainer to the student plugin. The first utility captures actual language colors;
-an opt-in Debug capture batch is now implemented. Interactive lesson progression and the complete book-figure layout workflow remain unfinished.
+an opt-in Debug capture batch is implemented. Interactive lesson progression belongs in the main MARS plugin; native print composition belongs in the book.
 
 `BookHighlightExporter.capture` reads a committed, analyzed MIPS editor document. It uses
 the registered IntelliJ editor highlighter for lexical colors and the document's additional
@@ -23,7 +23,7 @@ cd tools/authoring-plugin
 ./gradlew test buildPlugin \
   -PmarsPluginArchive=/absolute/path/to/plugin-1.0-SNAPSHOT.zip \
   -PhighlightInput="$PWD/../../build/highlight-input" \
-  -PhighlightOutput="$PWD/../../book/highlighting/intellij-light.json"
+  -PhighlightOutput="$PWD/../../images/highlighting/intellij-light.json"
 ```
 
 Use JDK 25. Jupiter platform fixtures load the real dependency plugin and run IntelliJ's

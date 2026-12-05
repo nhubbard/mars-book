@@ -1,0 +1,9 @@
+# Native LaTeX publication
+
+Native LaTeX is canonical. Edit ordinary input/include sequences directly; human passages may appear anywhere. Do not generate edited prose from JSON, Markdown, trainer definitions or exercise metadata, and never overwrite authored sources as a build side effect. Maintain one active source for each component. Keep historical draft builds distinct from current releases; preserve human passages and necessary evidence.
+
+Keep diagrams, tables, equations, listings and screenshot callouts native to LaTeX. Raw PNG captures remain assets; SVGs are draft previews. Use semantic descriptions, meaningful captions, accessible structure and stable figure identifiers. Where practical, include tested assembly listings from canonical source files; clearly distinguish fragments and runnable programs.
+
+Preserve existing typography and highlighting requirements unless the author approves a change: Minion Pro, Noto Sans Math, JetBrains Mono, disabled programming ligatures, and the verified IntelliJ-derived assembly highlighting pipeline. Do not distribute licensed fonts. Retain source hashes and bindings for highlighting exports and captured state. Use the pinned toolchain and current build entry points; consult actual build scripts and the existing latex-publication.md technical details rather than guessing paths. The previous layout used LuaLaTeX, updated MacTeX/TeX Live 2026, minted and the MARS lexer bridge.
+
+Build both current books after affected shared changes, check references and glyphs, inspect rendered pages at intended size and in grayscale as appropriate, and verify tagged PDF accessibility with the existing automated checks. Human accessibility review remains distinct. Generated artifacts and auxiliary files belong in designated build locations, not manuscript trees. Retain technical recipes until the reorganized toolchain is verified.

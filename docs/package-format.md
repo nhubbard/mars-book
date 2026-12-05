@@ -2,8 +2,8 @@
 
 ## Files and ownership
 
-A package lives in packages/PACKAGE_ID. package.json is the entry point. It describes
-content for a book and for future interactive consumers; it is not a plugin extension
+A package lives in `lessons/PACKAGE_ID/package`. package.json is the entry point. It describes
+content for the legacy exercise package and its consumers; it is not a plugin extension
 or executable script. The JSON contract is versioned independently of package content.
 The current Python validator implements the supported version 1 subset. Additional
 fields for future execution must be specified and validated before being used.
@@ -11,7 +11,7 @@ fields for future execution must be specified and validated before being used.
 | Field | Meaning |
 | --- | --- |
 | formatVersion | Supported structural version, currently integer 1 |
-| id | Stable lowercase package ID matching the directory name |
+| id | Stable lowercase package ID matching the parent lesson directory name |
 | version | Three-part content version; changing instructions, grading, or figures creates a new version |
 | status | Editorial state, initially draft |
 | title and audience | Student-facing purpose and expected background |
@@ -57,8 +57,7 @@ a different arithmetic order and scratch register. Future tasks can constrain ca
 conventions, memory boundaries, vector state, or permitted effects when those are part
 of the published contract.
 
-When the current grader cannot express an essential property, add a supported checking
-function to MARS with tests. Document its semantics and required MARS version here. Do
+When the current grader cannot express an essential property, identify the gap; with separately authorized upstream work, add a supported checking function to MARS with tests. Document its semantics and required MARS version here. Do
 not implement a second simulator or weaken the assignment to avoid a missing check.
 The console package needs no new grader API: input fixtures, runToExit, expectOutput,
 runUntil, step, and expectRegister cover its actual contracts.
@@ -185,3 +184,7 @@ SHA-256. An identical reimport retains edited files. A new version or changed by
 at the same version produce a separate copy. Importing is an explicit file-delivery
 operation, not a source merge, a native task interpreter or a declaration that all
 public and private grading contracts have been validated by this plugin.
+
+## Native lesson distribution
+
+Native lessons are distinct from original exercise packages. Their roots are `lessons/ID/`, and `lessons/index.json` binds each stable ID to its source, written lab and archive name. The native manifest has format version 1 and declares `entry`, `assignment`, `nativeLesson` and optional `supportingFiles` alongside the identity, content version and environment. `tools/native_lesson.py` exports precisely those files plus `package.json`, with one ID-named archive root, sorted entries, fixed timestamps and permissions, and a SHA-256 sidecar. Duplicate entries, escaping paths and symlinks are rejected. MARS owns native lesson and case-format validation; the archive builder is not a second simulator or native lesson interpreter. Existing `lesson.json`, case data and public KTS files remain the executable contract. Original exercise packages are exported independently from `lessons/ID/package/`.

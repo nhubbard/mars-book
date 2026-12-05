@@ -24,4 +24,4 @@ Individual exercises remain available with `python3 tools/course.py validate --p
 - `images/captures/` and `images/highlighting/`: actual capture assets, receipts, and accessible source highlighting.
 - `lessons/ID/`: native lessons and, where present, an exercise `package/`. `lessons/index.json` maps native lessons to the written labs.
 
-The MARS source and architecture documentation govern instruction and syscall claims. The book is a technical draft pending author, learner, and assistive technology review. See `docs/lab-import.md` for student import instructions and `docs/h263-profile.md` for the restricted video profile.
+The MARS source and architecture documentation govern instruction and syscall claims. The book is a technical draft pending author, learner, and assistive technology review. See [the documentation guide](docs/README.md) for project policies and technical references, `docs/lab-import.md` for student import instructions and `docs/h263-profile.md` for the restricted video profile.
