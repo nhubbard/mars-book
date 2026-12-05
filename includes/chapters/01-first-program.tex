@@ -2,64 +2,430 @@
 \MARSChapterHeading{Your first assembly program}
 \label{revision:first-program}
 
-A program that reads a number, doubles it and adds one is easy to describe in a
-language you already know. Assembly makes the intermediate work explicit. You
-choose where the input is held, which instruction computes each result, and how
-the result reaches the output operation. We will follow that small calculation
-from source code to an observable change in the machine.
+In a language you already know, adding 7 and 5 can fit on one line. The language
+handles the details of where those values live and how the result is obtained.
+Assembly makes those choices visible. This chapter begins with a program that
+places two numbers in registers and adds them. It prints nothing: we will inspect
+its result in MARS. After you can explain that small program, we will add integer
+output, integer input, and finally a complete console application.
 
-The program accepts an integer between $-1000$ and $1000$. For input 20, it prints
-41. For input $-3$, it prints $-5$. This range keeps the arithmetic comfortably
-within a signed 32-bit word. Wider values and overflow will receive a fuller
-treatment after we have a working model of execution.
+By the end, you should be able to read a short instruction, predict which
+register changes, translate a small arithmetic expression into register steps,
+find those values in the MARS debugger, and construct a console calculation from
+those steps. You need ordinary variables and arithmetic from a first programming
+course. No assembly or processor experience is assumed.
 
-By the end of this chapter, you should be able to explain where a value comes
-from, which instruction changes it, and where it goes next. You will also change
-the calculation and use a debugger to investigate a wrong result.
+\section{What it means to execute a program}
 
-\section{The state that instructions change}
+Suppose a high-level program says \texttt{long sum = 7 + 5;}. The source expresses
+the intended calculation, but the processor does not execute that Java statement
+as written. A compiler can translate a high-level language into lower-level
+instructions. In this book you will write assembly source yourself. An
+\emph{assembler} translates that source into machine instructions, the encoded
+operations the processor executes. MARS provides the assembler, a simulated
+MIPS64 processor, memory, and tools for seeing execution. It lets us inspect
+what an instruction did without guessing from the final output.
 
-A processor has a small collection of storage locations called \emph{registers}.
-An instruction can read values from registers, perform an operation and write a
-result to a register. Register names in this assembly language begin with a dollar
-sign: \texttt{\$v0} and \texttt{\$t0} name two different locations. For this first
-program, you need only a few names; there is no reason to memorize the complete
-register set before using it.
+A running processor repeatedly selects an instruction, reads any values it
+names, performs its operation, and advances to the next instruction or another
+specified location. The \emph{program counter} identifies the next instruction.
+For now, our programs run in source order; later chapters will change that order
+with decisions and loops. The program's instructions and data occupy memory.
+The processor also has a smaller set of named storage locations, called
+\emph{registers}, for values it is working with now.
 
-Consider input 20. An input operation places 20 in \texttt{\$v0}. An addition reads
-that register twice, adds the values and puts 40 in \texttt{\$t0}. A second addition
-replaces 40 in \texttt{\$t0} with 41. The original input and the intermediate result
-occupy different registers. A source register is read because the instruction names
-it, not because it happens to contain a recent value.
+\input{includes/figures/first-program/machine-model}
 
-Registers are distinct from the larger byte-addressed \emph{memory} that holds
-program instructions and data. Our prompt is stored as bytes in memory. The input
-number is returned in a register. We will use both kinds of storage here, then
-study their relationship in detail in the memory chapter.
+A register is closer to a named temporary variable than to an entire object in
+memory: one instruction can read it or replace its value. Its name begins with
+\texttt{\$}, as in \texttt{\$t0}. A register does not remember whether its bits
+mean an input, an answer, or an address. The program gives them those roles.
+Memory addresses, byte layout, and arithmetic width need careful treatment; the
+following chapters develop them. Here we use small integers whose results are
+unambiguous, and we keep all arithmetic inputs in registers.
 
-Before reading the complete program, isolate its calculation. In a familiar
-language we might write \texttt{answer = input + input + 1}. Here the input has
-already arrived in \texttt{\$v0}. The source line
-\texttt{addu \$t0, \$v0, \$v0} reads that value twice and puts the doubled
-result in \texttt{\$t0}. The next line, \texttt{addiu \$t0, \$t0, 1}, reads the
-old result in \texttt{\$t0} and replaces it with the result plus one. These two
-lines are a \emph{fragment}, not a runnable program: they rely on the input
-service to supply \texttt{\$v0} and on later code to report the answer.
+\begin{MARSExercise}{Follow one step}
+Imagine \texttt{\$t0} holds 7 and \texttt{\$t1} holds 5. An addition reads both
+and writes 12 to \texttt{\$t2}. Name the value that changes, then name the two
+values that remain available. The destination changes to 12; the sources remain
+7 and 5. Reading a register does not empty it.
+\end{MARSExercise}
 
-For input 20, first predict the contents of both registers after each line.
-After the first, \texttt{\$v0} is still 20 and \texttt{\$t0} is 40. After the
-second, they are 20 and 41. This is the value flow behind the single high-level
-expression. The full program adds only the work needed to obtain an input and
-show that result; its longer listing does not change what these additions mean.
+\section{Place the first values in registers}
 
-\section{Reading the source}
+We need a value in each source register before an addition can use it. The source
+line \texttt{li \$t0, 7} asks the assembler to load the constant 7 into
+\texttt{\$t0}. The first operand names the place to write; the second supplies
+the number. After that line executes, \texttt{\$t0} contains 7. Executing
+\texttt{li \$t1, 5} similarly puts 5 in another register without changing
+\texttt{\$t0}. If we omitted the second line, we would have no justified value
+for \texttt{\$t1}; the addition would depend on an accidental initial state.
 
-The complete example is shown below. Read it once to identify the three parts:
-data declarations, the input and calculation, and output followed by termination.
-The next sections explain those parts. You do not need to infer the meaning of
-all the lines before proceeding.
+\texttt{li} is a convenient \emph{pseudoinstruction}: the assembler can expand it
+into one or more machine instructions. With these small constants, the source
+line is the useful unit of reasoning. MARS's source stepping follows it as one
+source action. When an expansion matters, we will examine the machine steps
+separately. Do not assume that every source line always encodes one instruction.
 
-\MARSCodeLabel{A complete console program}
+Predict the state after these two loads, starting with no assumption about any
+register's old value. Only \texttt{\$t0}=7 and \texttt{\$t1}=5 are established.
+Now replace the constant in the second line with 9. Which register should differ
+when you step the changed program? Only \texttt{\$t1} should take the new value.
+This is a useful first Debug experiment because it isolates one source change and
+one destination.
+
+\section{Read two sources and write a destination}
+
+Our arithmetic line is \texttt{daddu \$t2, \$t0, \$t1}. The operation name is
+its \emph{mnemonic}. The operands follow in a definite order: destination,
+first source, second source. This operation adds the two 64-bit register values
+and writes the result to \texttt{\$t2}. For 7 and 5 it writes 12. The two
+source registers still hold 7 and 5.
+
+\input{includes/figures/first-program/instruction-operands}
+\input{includes/figures/first-program/register-transfer}
+
+The same register can be both a source and a destination. In
+\texttt{daddu \$t2, \$t2, \$t0}, the processor reads the \emph{old}
+\texttt{\$t2} and \texttt{\$t0}, then replaces \texttt{\$t2} with their sum.
+If \texttt{\$t2} was 12 and \texttt{\$t0} was 7, it becomes 19. It does not
+repeatedly add to a value while the instruction is being read.
+
+\begin{MARSExercise}{Choose the destination}
+If you want to keep the 12 in \texttt{\$t2}, where could you put the new 19?
+Use \texttt{daddu \$t3, \$t2, \$t0}. Predict all four registers afterward:
+\texttt{\$t0}=7, \texttt{\$t1}=5, \texttt{\$t2}=12, and \texttt{\$t3}=19.
+Changing the first operand chooses what is replaced; it does not change the
+numbers supplied by the two sources.
+\end{MARSExercise}
+
+\section{Run a complete program with no output}
+
+The first runnable program does only the register calculation. The lines above
+\texttt{main} tell the assembler where executable source begins and give the
+entry point a name. A label such as \texttt{main:} names a location; it is not an
+operation. The \texttt{observe:} label gives us a convenient place to pause
+after the addition. The last two lines ask MARS to end the run normally. Treat
+that exit request as a supplied harness for now; we will explain service numbers
+when we add output.
+
+\MARSCodeLabel{A complete register-only arithmetic program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 7
+    li $t1, 5
+    daddu $t2, $t0, $t1
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+The \texttt{code/labs/} paths in this chapter name files in the public source
+repository. If you have only the PDF, save each complete listing you want to
+run as a new \texttt{.asm} file. This first source is also
+\texttt{code/labs/register-arithmetic.asm}. Run it with the
+MIPS64 Release 6 target. The console prints no answer; that is expected. Set a
+breakpoint on the line after \texttt{observe:} and start Debug. The pause occurs
+\emph{before} the exit setup executes but after the addition has written its
+result. The register view should show 7, 5 and 12 in \texttt{\$t0},
+\texttt{\$t1} and \texttt{\$t2}. If it does not, first check that you opened
+this file and that the highlighted next instruction is the one you intended.
+
+\input{includes/figures/first-program/ide-orientation}
+
+A Debug highlight names the instruction that will execute next, not the one that
+just finished. If you stop before the addition, \texttt{\$t2} does not yet
+contain its predicted result. Step over that source line once, then inspect
+\texttt{\$t2}. This before-and-after comparison is more informative than
+asking whether a silent Run seemed to work.
+
+\Needspace{24\baselineskip}
+\section{Translate a familiar expression}
+
+A high-level variable name and a register name can play similar roles in a
+small calculation. The mapping must be explicit: here \texttt{a} is kept in
+\texttt{\$t0}, \texttt{b} in \texttt{\$t1}, and \texttt{sum} in
+\texttt{\$t2}. The following aligned examples show the calculation before
+any console code is involved.
+
+\noindent\begin{minipage}[t]{0.46\linewidth}
+\MARSCodeLabel{High-level version}
+\begin{minted}{java}
+long a = 7;
+long b = 5;
+long sum = a + b;
+\end{minted}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\MARSCodeLabel{Assembly calculation}
+\begin{minted}{mars-idea}
+    li $t0, 7
+    li $t1, 5
+    daddu $t2, $t0, $t1
+\end{minted}
+\end{minipage}
+
+Each assembly line supplies one part of the high-level statement: establish
+\texttt{a}, establish \texttt{b}, then add them into \texttt{sum}. The assembly
+block is a fragment of the runnable program above. A high-level compiler can
+make different storage and instruction choices; this is one transparent
+translation, not a claim that every compiler emits these exact lines.
+
+Now extend the high-level version with \texttt{long next = sum + a;}. The value
+for \texttt{sum} is 12 and the value for \texttt{a} is 7, so \texttt{next}
+should become 19. We choose \texttt{\$t3} for the new value because the earlier
+three values still matter. The corresponding line is
+\texttt{daddu \$t3, \$t2, \$t0}. Predict its result before adding it to a
+working copy of the program. Step to \texttt{observe} and check that
+\texttt{\$t2} still holds 12.
+
+\section{Copy, replace, and retain}
+
+A copy is different from a move of a physical object. The convenient source
+line \texttt{move \$t1, \$t3} copies the value in \texttt{\$t3} into
+\texttt{\$t1}. Afterward both can hold 19; \texttt{\$t3} has not been
+emptied. Like \texttt{li}, \texttt{move} is an assembler pseudoinstruction.
+The high-level update and its register choices line up as follows:
+
+\noindent\begin{minipage}[t]{0.46\linewidth}
+\MARSCodeLabel{High-level update}
+\begin{minted}{java}
+long next = sum + a;
+b = next;
+\end{minted}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\MARSCodeLabel{Assembly update}
+\begin{minted}{mars-idea}
+    daddu $t3, $t2, $t0
+    move $t1, $t3
+\end{minted}
+\end{minipage}
+
+In this example \texttt{sum} remains in \texttt{\$t2}; the second line
+replaces the old \texttt{b} in \texttt{\$t1}. The source lines are fragments
+of the next runnable program. Java \texttt{long} and a MIPS64 general register
+both hold 64-bit values for these small examples; the mapping tells us where
+this particular assembly version keeps each value, not how a compiler must
+implement the statements.
+
+Here is the complete extended program, with its own source file so you can keep
+the first experiment unchanged.
+
+\MARSCodeLabel{Retain an earlier result while making another}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 7
+    li $t1, 5
+    daddu $t2, $t0, $t1
+    daddu $t3, $t2, $t0
+    move $t1, $t3
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At \texttt{observe} in \texttt{code/labs/register-transfers.asm}, the registers
+hold 7, 19, 12 and 19 in \texttt{\$t0} through \texttt{\$t3}. Follow the
+changes in order:
+
+\begin{center}
+  \begin{tabular}{lcccc}
+    \toprule
+    After source line & \texttt{\$t0} & \texttt{\$t1} & \texttt{\$t2} & \texttt{\$t3} \\
+    \midrule
+    Two constant loads & 7 & 5 & --- & --- \\
+    First addition & 7 & 5 & 12 & --- \\
+    Second addition & 7 & 5 & 12 & 19 \\
+    Copy to \texttt{\$t1} & 7 & 19 & 12 & 19 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+The dash means that this source has not yet established that value. The table
+records only values established by this source. An old debugger value
+in a register we have not written is not evidence that our program computed it.
+When \texttt{\$t1} changes to 19, the old 5 is gone from that register. It is
+still available indirectly through 12 and 7 only if you deliberately compute
+it again; the processor does not keep a hidden copy for you.
+
+\begin{MARSExercise}{Find the first wrong state}
+Suppose the second addition accidentally names \texttt{\$t1} instead of
+\texttt{\$t0} as its final source. Predict its destination before running: it
+writes $12+5=17$. The earlier 12 is still correct. In Debug, locate the first
+step where the program and the intended trace disagree. Repair the source operand
+and check the trace again. A wrong final value is easier to diagnose when you
+know the last correct intermediate value.
+\end{MARSExercise}
+
+\section{Print one integer}
+
+So far we have seen results only in registers. To make 12 visible in the console,
+we use a MARS \emph{service}. MARS defines an educational interface for input,
+output and exit. For integer output, put the number to print in
+\texttt{\$a0}, put service number 1 in \texttt{\$v0}, then execute
+\texttt{syscall}. The first two instructions prepare a request; the last
+performs it. These service numbers belong to MARS, not to every MIPS system.
+Service 1 consumes a signed 32-bit integer, which is enough for our small
+examples. Chapter~\ref{revision:integer-representation} explains widths in
+detail.
+
+We keep the answer in \texttt{\$t2} until the output request is ready.
+\texttt{move \$a0, \$t2} copies it into the argument register. Loading 1 into
+\texttt{\$v0} selects integer output; it does not change \texttt{\$t2} or
+\texttt{\$a0}. The final \texttt{li \$v0, 10} and \texttt{syscall} ask MARS
+to exit. A service selector is reused for the next request, so it is a poor
+place to keep an answer that must survive several requests.
+
+\Needspace{15\baselineskip}
+\MARSCodeLabel{A minimal program that prints 12}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 7
+    li $t1, 5
+    daddu $t2, $t0, $t1
+    move $a0, $t2
+    li $v0, 1
+    syscall
+    li $v0, 10
+    syscall
+\end{minted}
+
+Run \texttt{code/labs/print-integer.asm}. Its program output is \texttt{12}.
+There is no prompt or newline because we have not asked MARS to print either.
+Predict the output if you change the first constant to 9, then test your copy.
+Before the integer-output \texttt{syscall}, inspect three roles: the answer in
+\texttt{\$t2}, its copied argument in \texttt{\$a0}, and the service number in
+\texttt{\$v0}. They are related values, not interchangeable registers.
+
+\section{Read one integer}
+
+Now replace the two fixed constants with an input supplied at run time. MARS
+service 5 reads an integer and returns it in \texttt{\$v0}. We first load 5
+into that register, then execute \texttt{syscall}. After the service completes,
+\texttt{\$v0} has a new role: it contains the input rather than the service
+number. The program copies it to \texttt{\$t0} before reusing \texttt{\$v0}
+for output. This is a practical reason to think about a value's lifetime.
+
+For a first input program, double the number by adding it to itself. If the
+input is 7, \texttt{daddu \$t1, \$t0, \$t0} writes 14. Copy 14 to
+\texttt{\$a0}, select service 1, and print it. The complete program needs no
+strings, memory declarations or address calculations.
+
+\Needspace{15\baselineskip}
+\MARSCodeLabel{Read an integer and print twice its value}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $v0, 5
+    syscall
+    move $t0, $v0
+    daddu $t1, $t0, $t0
+    move $a0, $t1
+    li $v0, 1
+    syscall
+    li $v0, 10
+    syscall
+\end{minted}
+
+Run \texttt{code/labs/double-input.asm} with input 7. Its program output is
+\texttt{14}; the console may separately echo what you typed. Try input $-3$
+and predict $-6$ before running. Keep inputs between $-1000$ and 1000 so this
+chapter can focus on register flow rather than arithmetic range. In Debug,
+pause after the read service and before the copy. Identify the current value
+in \texttt{\$v0}; then step through the copy and addition. At the integer
+output request, identify the register that holds the result even though
+\texttt{\$v0} has become a service selector again.
+
+\section{Build a complete console calculation}
+
+We can now construct $2x+1$ without treating a long listing as a single new
+idea. Start with the input-and-double program. First, keep the input in a
+register, double it, and add one to the result. One new instruction suffices
+for that last operation. The supplied final program uses
+\texttt{addiu \$t0, \$t0, 1}; its earlier doubling uses
+\texttt{addu \$t0, \$v0, \$v0}. These operate on 32-bit words and place a
+sign-extended result in the 64-bit register. Within our stated input range,
+they produce the same $2x+1$ results as the full-width operations used earlier.
+Chapter~\ref{revision:integer-representation} explains what changes at a word
+boundary. We keep the supplied word-operation source here because it is also
+the program used by the companion interactive lesson and verified captures.
+
+At this stage the input service has just returned a number in \texttt{\$v0}.
+These two lines are the calculation stage, not a standalone program:
+
+\MARSCodeLabel{Build stage 1: calculate from the returned input}
+\begin{minted}{mars-idea}
+calculate:
+    addu $t0, $v0, $v0
+    addiu $t0, $t0, 1
+\end{minted}
+
+For input 20, the first line writes 40 to \texttt{\$t0}; the second replaces
+it with 41. Before adding output, decide where 41 must remain. Keeping it in
+\texttt{\$t0} leaves \texttt{\$v0} free for the next service request.
+
+Next decide what the user needs to see. A prompt explains which input to enter;
+a prefix explains what the printed number means; a newline separates this run
+from later console text. Those messages are byte strings in memory. The
+\texttt{.data} directive introduces their declarations, and
+\texttt{.asciiz} adds a zero byte after each string so MARS knows where it
+ends. A data label such as \texttt{prompt:} names the beginning of the string.
+The \texttt{la \$a0, prompt} pseudoinstruction puts that address in the argument
+register; it does not load the characters themselves. Service 4 prints the
+zero-terminated string beginning at that address. We will study addresses and
+memory systematically in Chapter~\ref{revision:addresses-and-memory}; here
+the string setup is provided scaffolding for a usable console application.
+
+The data stage supplies those three strings. It is a declaration fragment; the
+processor does not execute a \texttt{.asciiz} line as an instruction.
+
+\MARSCodeLabel{Build stage 2: supply messages}
+\begin{minted}{mars-idea}
+.data
+prompt:  .asciiz "Enter a small integer: "
+answer:  .asciiz "Twice your number plus one is: "
+newline: .asciiz "\n"
+\end{minted}
+
+The prompt request must precede input. After the calculation, the program
+prints the answer prefix, copies the retained number into \texttt{\$a0},
+prints that number, and finally prints the newline. Build this reporting stage
+from the already explained service-4 and service-1 requests:
+
+\MARSCodeLabel{Build stage 3: report the retained answer}
+\begin{minted}{mars-idea}
+report:
+    la $a0, answer
+    li $v0, 4
+    syscall
+    move $a0, $t0
+    li $v0, 1
+    syscall
+    la $a0, newline
+    li $v0, 4
+    syscall
+\end{minted}
+
+If the \texttt{move} copied \texttt{\$v0} instead, the number printed would
+come from a service selector rather than the calculated 41. Predict that error
+before reaching the integrated listing.
+
+Finally place the requests in the order the user experiences them: print the
+prompt, read the integer, calculate, print the answer prefix, print the number,
+print the newline, and exit. The result must survive the string-output requests.
+That is why the calculation writes \texttt{\$t0} while \texttt{\$v0} is
+reused to select services. The \texttt{calculate:}, \texttt{report:} and
+\texttt{done:} labels help us find stages in Debug; they do not execute.
+
+\MARSCodeLabel{The complete console application}
 \begin{minted}{mars-idea}
 .data
 prompt:  .asciiz "Enter a small integer: "
@@ -92,134 +458,91 @@ done:
     syscall
 \end{minted}
 
-An \emph{assembler} translates this source into instructions and data that MARS
-can execute. Lines beginning with a dot give instructions to the assembler.
-\texttt{.data} introduces data declarations and \texttt{.text} introduces executable
-code. \texttt{.globl main} makes the entry name available outside its local definition.
-
-A name followed by a colon is a \emph{label}. It names a location; it does not run
-an operation. Here, \texttt{main} names the beginning of the program, while
-\texttt{calculate} and \texttt{report} make useful places to find in the debugger.
-The three labels in the data section name the beginnings of strings.
-\texttt{.asciiz} stores the string's bytes followed by a zero byte marking its end.
-The sequence \texttt{\textbackslash n} represents a newline in a string.
-
-The remaining lines contain instructions. The first word is the operation name,
-called its \emph{mnemonic}; the names and constants after it are its operands.
-Some convenient forms, including \texttt{li}, \texttt{la} and \texttt{move}, are
-assembler pseudoinstructions. The assembler may translate one source line into
-more than one machine instruction. For now, follow the source-level calculation;
-the debugger can also expose the underlying instructions when you need them.
-
-\section{Asking MARS for input and output}
-
-Arithmetic instructions operate on values already available to the processor.
-Console input and output require another interface. MARS supplies an educational
-service convention: put a service number in \texttt{\$v0}, place any arguments in
-the designated registers, and execute \texttt{syscall}. These service numbers are
-part of the MARS environment, not a universal convention for every MIPS system.
-
-The first three instructions ask for string output. \texttt{la \$a0, prompt}
-places the prompt's address in \texttt{\$a0}. An address identifies where the string
-begins; it is not the string itself. \texttt{li \$v0, 4} selects the print-string
-service, and \texttt{syscall} performs the request. The console now displays the
-prompt, and execution proceeds to the next instruction.
-
-Next, \texttt{li \$v0, 5} selects integer input. This replaces the previous service
-number in that register. The following \texttt{syscall} waits for an integer and
-returns it in \texttt{\$v0}. The register has changed roles: it held a request code
-before the call and holds the input afterward. For input 20, that returned value
-is the number the arithmetic will read.
-
-An interface is an agreement about such roles. The processor does not decide that
-20 must be the input because it looks like a plausible number. The service and
-our program agree on the register used for the result.
-
-\section{Following the calculation}
-
-The line \texttt{addu \$t0, \$v0, \$v0} names the destination first, then two sources.
-With 20 in \texttt{\$v0}, it adds $20+20$ and writes 40 to \texttt{\$t0}. Reading the
-same source twice is valid. The operation leaves \texttt{\$v0} unchanged.
-
-The next line, \texttt{addiu \$t0, \$t0, 1}, has a constant operand. Such a constant
-is called an \emph{immediate}. The instruction reads the old value of
-\texttt{\$t0}, adds one and writes the new value to the same register. Naming one
-register as both source and destination does not cause a conflict: the old value
-supplies the input and the result replaces it.
-
-These particular additions operate on 32-bit words. On the MIPS64 target, their
-word result is sign-extended into the 64-bit destination register. The letter
-\texttt{u} indicates that signed overflow does not raise an arithmetic exception;
-it does not force negative inputs to become positive. Within our stated range,
-the results agree with ordinary integer addition.
+Run \texttt{code/labs/console.asm} and enter 20. The output ends with
+\texttt{Twice your number plus one is: 41}. With $-3$ it ends with $-5$.
+The admitted inputs are $-1000$ through 1000; the source assumes that range
+rather than checking it. Trace input 20 through three boundaries:
 
 \begin{center}
   \begin{tabular}{lll}
     \toprule
-    Execution boundary  & \texttt{\$v0} & \texttt{\$t0}    \\
+    Pause after & \texttt{\$v0} & \texttt{\$t0} \\
     \midrule
-    After integer input & 20            & Not yet relevant \\
-    After doubling      & 20            & 40               \\
-    After adding one    & 20            & 41               \\
+    Integer input & 20 & Not established by the calculation \\
+    Doubling & 20 & 40 \\
+    Adding one & 20 & 41 \\
+    Selecting string output & 4 & 41 \\
     \bottomrule
   \end{tabular}
 \end{center}
 
-For input $-3$, the same operations produce $-6$ and then $-5$. Try that trace on
-paper before running it. A prediction gives you a specific claim to compare with
-the machine, rather than a screen full of values to inspect without a question.
+The last row explains a common error. Copying \texttt{\$v0} rather than
+\texttt{\$t0} into \texttt{\$a0} before integer output prints a service
+number instead of the answer. The arithmetic may still be correct. In Debug,
+find the last boundary with a correct answer, then inspect the next operation
+that prepared the output argument. The companion lab develops this diagnosis
+with the actual program and its captured pauses.
 
-\section{Keeping a result until it is used}
+\section{Practice from tracing to construction}
 
-The calculation is complete, but output still requires several requests. The
-program first prints the answer prefix, then prints the number, then a newline.
-Each request needs another service number in \texttt{\$v0}. The answer therefore
-remains in \texttt{\$t0} while the output registers are prepared.
+Work on copies of the supplied source files. For each task, write a prediction
+before running or debugging, then compare the first differing state if the
+result surprises you.
 
-\texttt{move \$a0, \$t0} copies the number into the argument register for integer
-output. It does not erase the source. Loading service number one into
-\texttt{\$v0} and executing \texttt{syscall} prints that number. Selecting service
-four again lets the program print the newline string. Finally, service ten ends
-the program normally.
+\begin{enumerate}
+  \item In the register-only program, change the two constants to 9 and 4.
+    Predict \texttt{\$t0}, \texttt{\$t1} and \texttt{\$t2} at
+    \texttt{observe}. Then change only the destination to \texttt{\$t3}.
+    Which register now contains the sum, and why does the old
+    \texttt{\$t2} no longer prove anything about this run?
+  \item In the transfer program, predict the value of each register after each
+    source line. Replace the final source operand of the second addition with
+    \texttt{\$t1}. Find the first wrong value in Debug, repair it, and explain
+    why the earlier result in \texttt{\$t2} remains correct.
+  \item Translate \texttt{int total = 4; total = total + 6;} into register
+    operations. Use a new register for 6 and retain it while replacing the
+    register holding \texttt{total}. Supply an entry point and normal exit so
+    your program runs on its own. Predict the final register state, then check
+    it in MARS. This program should not print anything.
+  \item Starting from the minimal integer-output program, change the arithmetic
+    to compute \texttt{(9 + 4) + 6}. Keep the intermediate 13 long enough to
+    inspect it, then print 19. Explain which destination choice lets you retain
+    13. Test a deliberately incorrect source operand and locate the first
+    divergence before repairing it.
+  \item Starting from a new source file, write a program that reads a small
+    integer, adds a fixed 4, and prints the result. Choose a register for the
+    input, load 4 into another register, and use a third register for the sum.
+    Use the input, arithmetic and output roles taught above without copying the
+    completed doubling program. Test 0, 7 and $-3$; expect 4, 11 and 1.
+    Check that the number printed came from the result register rather than
+    from the current service selector.
+\end{enumerate}
 
-This is the first example of a value's \emph{lifetime}: the answer must survive
-from the instruction that produces it until the operation that consumes it.
-Keeping the answer in a register that is immediately reused for another purpose
-would lose it. Later, function calls will make these lifetime questions more
-important, and we will give them explicit conventions.
+The first two tasks practice prediction and diagnosis. The third and fourth
+require modifying a known structure. The last asks you to construct the short
+input program without copying its complete listing. The companion lab then
+uses the larger $3x+1$ independent problem to check transfer across a longer
+console interaction. A passing run is evidence for the inputs tested; explain
+the register flow for the whole stated range.
 
-\section{Using the debugger to answer a question}
+\section{Instructions and conventions to revisit}
 
-Run the supplied example and enter 20. You should see 41 after the answer prefix.
-That checks the final result for one input. Debugging lets you investigate the
-intermediate reasoning as well.
+\begin{center}
+  \begin{tabular}{p{0.22\linewidth}p{0.70\linewidth}}
+    \toprule
+    Source form & Meaning in this chapter \\
+    \midrule
+    \texttt{li d, number} & Load a small constant into destination \texttt{d}; assembler pseudoinstruction. \\
+    \texttt{daddu d, s, t} & Add two 64-bit source register values and write destination \texttt{d}, without a signed-overflow exception. \\
+    \texttt{move d, s} & Copy a source value to a destination; assembler pseudoinstruction. \\
+    \texttt{addu d, s, t} & Add 32-bit words for the supplied final program; Chapter 2 explains width and extension. \\
+    \texttt{addiu d, s, n} & Add a small signed immediate to a 32-bit word for the final program. \\
+    \texttt{syscall} & Carry out the MARS service selected in \texttt{\$v0}; service 1 prints a signed 32-bit integer from \texttt{\$a0}, 4 prints a string at the address in \texttt{\$a0}, 5 reads an integer into \texttt{\$v0}, and 10 exits. \\
+    \bottomrule
+  \end{tabular}
+\end{center}
 
-Set a breakpoint at the addition under \texttt{calculate} and start Debug. Enter
-20 when the console asks. When execution pauses before that addition, the returned
-input should already be in \texttt{\$v0}. The highlighted instruction is the next
-one to execute. Predict its destination value, step once, and inspect
-\texttt{\$t0}. Repeat for the following addition. Check whether the debugger is
-showing signed decimal or hexadecimal before interpreting a negative result.
-
-If the printed answer is wrong, start with the last boundary where the value was
-correct. A correct input followed by a wrong doubled value points to the first
-addition. A correct 41 in \texttt{\$t0} followed by wrong output points to the
-argument preparation or service selection. This divides the investigation into
-questions you can actually test.
-
-\section{Writing a related program}
-
-Change the arithmetic to calculate $3x+1$. Keep the integer input and output
-services, and change the answer message to describe the new calculation. Work out
-the intermediate values for 20, zero and $-3$, then run all three cases. You should be able to explain which instructions consume the original
-input and which consume an intermediate result.
-
-As a separate experiment, change the integer-output argument preparation to copy
-\texttt{\$v0} instead of \texttt{\$t0}. Predict what the console will print by
-finding the most recent instruction that wrote \texttt{\$v0}; do not assume that
-it still holds the original input. Use a breakpoint to show that the arithmetic
-can be correct while the output argument is wrong, then repair the program.
-
-The companion lab develops these observations interactively. Its written
-explanations and the program remain available so you can revisit the reasoning
-without replaying every IDE action.
+The table is a reminder, not a substitute for the examples. When you meet a new
+instruction, ask what it reads, what it writes, what width it uses, and how you
+can observe its effect. Those questions will carry into representation, memory,
+control flow and functions.

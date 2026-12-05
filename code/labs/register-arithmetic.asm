@@ -1,0 +1,9 @@
+.text
+.globl main
+main:
+    li $t0, 7
+    li $t1, 5
+    daddu $t2, $t0, $t1
+observe:
+    li $v0, 10
+    syscall
