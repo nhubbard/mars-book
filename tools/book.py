@@ -15,8 +15,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "book/highlighting/intellij-light.json"
-PRIMARY_ENTRIES = ("revision/learning.tex", "revision/lab-book.tex")
+MANIFEST = ROOT / "images/highlighting/intellij-light.json"
+PRIMARY_ENTRIES = ("main.tex", "lab-book.tex")
 
 CODE = re.compile(
     r"\\begin\{minted\}(?:\[[^\]]*\])?\{mars-idea\}\n(.*?)\\end\{minted\}", re.S
@@ -85,16 +85,7 @@ def export_input():
     folder.mkdir(parents=True, exist_ok=True)
     for path in folder.glob("*.asm"):
         path.unlink()
-    entries = ["main.tex", "specimen.tex"]
-    entries += [
-        entry
-        for entry in (
-            "revision/learning.tex",
-            "revision/lab-book.tex",
-            "revision/advanced-pilots.tex",
-        )
-        if (ROOT / entry).is_file()
-    ]
+    entries = list(PRIMARY_ENTRIES)
     for source in [source for entry in entries for source in snippets(entry)]:
         digest = hashlib.sha256(source.encode()).hexdigest()
         (folder / (digest + ".asm")).write_text(source, encoding="utf-8")
@@ -177,61 +168,19 @@ def build_lock(build_dir):
 
 
 def output_directory(entry):
-    """The original manuscript can never overwrite a current reading copy."""
-    if Path(entry) == Path("main.tex"):
-        return ROOT / "build/archive/initial-draft"
-    return ROOT / "build/native"
+    """Keep publication outputs in one predictable directory."""
+    return ROOT / "build"
 
-
-def promote_learning_pdf(pdf):
-    """Publish the current learning book at the familiar main.pdf path, without data loss."""
-    build_dir = ROOT / "build/native"
-    primary = build_dir / "main.pdf"
-    receipt = build_dir / "primary-main.json"
-    previous = json.loads(receipt.read_text()) if receipt.exists() else {}
-    current_digest = (
-        hashlib.sha256(primary.read_bytes()).hexdigest() if primary.exists() else None
-    )
-    if current_digest is not None and current_digest != previous.get("sha256"):
-        archive = output_directory("main.tex")
-        archive.mkdir(parents=True, exist_ok=True)
-        for path in sorted(
-            {*build_dir.glob("main.*"), *build_dir.glob("main-pass-*.log")}
-        ):
-            target = archive / path.name
-            if target.exists():
-                digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                if hashlib.sha256(target.read_bytes()).hexdigest() == digest:
-                    path.unlink()
-                    continue
-                target = archive / f"{path.stem}-{digest}{path.suffix}"
-            path.replace(target)
-    temporary = build_dir / ".main.pdf.new"
-    shutil.copy2(pdf, temporary)
-    temporary.replace(primary)
-    receipt.write_text(
-        json.dumps(
-            {
-                "entry": PRIMARY_ENTRIES[0],
-                "sha256": hashlib.sha256(primary.read_bytes()).hexdigest(),
-            },
-            indent=2,
-        )
-        + "\n"
-    )
-    print(f"Primary instruction book: {primary}")
-    return primary
 
 
 def build(entry=None):
     if entry is None:
         for current in PRIMARY_ENTRIES:
             build(current)
-        return (ROOT / "build/native/main.pdf", ROOT / "build/native/lab-book.pdf")
+        return (ROOT / "build/main.pdf", ROOT / "build/lab-book.pdf")
     build_dir = output_directory(entry)
     build_dir.mkdir(parents=True, exist_ok=True)
-    # Migration into the legacy archive must not race an explicit archive build.
-    lock_dir = ROOT / "build/native"
+    lock_dir = ROOT / "build"
     lock_dir.mkdir(parents=True, exist_ok=True)
     with build_lock(lock_dir):
         return _build_locked(entry)
@@ -324,8 +273,6 @@ def _build_locked(entry):
     ).stdout
     if "<MINTED>" in text:
         raise ValueError("Minted placeholder remains; the PDF is incomplete")
-    if entry == PRIMARY_ENTRIES[0]:
-        promote_learning_pdf(pdf)
     print(pdf)
     return pdf
 
@@ -335,198 +282,9 @@ def main():
     parser.add_argument("action", choices=["validate", "export-input", "build"])
     parser.add_argument(
         "--entry",
-        choices=[
-            "revision/advanced-pilots.tex",
-            "revision/learning.tex",
-            "revision/lab-book.tex",
-            "main.tex",
-            "specimen.tex",
-            "drafts/matrix-transpose.tex",
-            "drafts/fixed-point-ball.tex",
-            "drafts/binary-packet-parser.tex",
-            "drafts/ring-buffer-logger.tex",
-            "drafts/utf8-scanner.tex",
-            "drafts/clipped-sprite-blitter.tex",
-            "drafts/expression-evaluator.tex",
-            "drafts/tiny-bytecode-interpreter.tex",
-            "drafts/rgb-formats.tex",
-            "drafts/pcm-mixing.tex",
-            "drafts/fixed-point-fir.tex",
-            "drafts/blocked-matmul.tex",
-            "drafts/delta-varint.tex",
-            "drafts/crc32.tex",
-            "drafts/sha256.tex",
-            "drafts/chacha20.tex",
-            "drafts/rsa-arithmetic.tex",
-            "drafts/base64.tex",
-            "drafts/binary-ppm.tex",
-            "drafts/qoi.tex",
-            "drafts/pcm-wav.tex",
-            "drafts/pcm-wav-assignment.tex",
-            "drafts/cbor-telemetry.tex",
-            "drafts/cbor-assignment.tex",
-            "drafts/png.tex",
-            "drafts/lossless-video.tex",
-            "drafts/lossless-video-assignment.tex",
-            "drafts/video-vector-figure.tex",
-            "drafts/video-index-figure.tex",
-            "drafts/video-record-figure.tex",
-            "drafts/video-independent-seek-figure.tex",
-            "drafts/video-record-selection-figure.tex",
-            "drafts/video-playback-progress-figure.tex",
-            "drafts/png-file-eof-figure.tex",
-            "drafts/png-container-fields-figure.tex",
-            "drafts/png-row-reconstruction-figure.tex",
-            "drafts/png-vector-packing-figure.tex",
-            "drafts/png-final-publication-figure.tex",
-            "drafts/h263.tex",
-            "drafts/h263-assignment.tex",
-            "drafts/h263-sad-result-figure.tex",
-            "drafts/h263-motion-result-figure.tex",
-            "drafts/h263-prediction-residual-figure.tex",
-            "drafts/h263-block-reconstruction-figure.tex",
-            "drafts/h263-coefficient-bits-figure.tex",
-            "drafts/h263-clip-accepted-figure.tex",
-            "drafts/console-calculation.tex",
-            "drafts/console-project-figure.tex",
-            "drafts/console-console-figure.tex",
-            "drafts/console-before-add-figure.tex",
-            "drafts/console-after-add-figure.tex",
-            "drafts/console-after-one-figure.tex",
-            "drafts/single-pixel.tex",
-            "drafts/pixel-base-color-figure.tex",
-            "drafts/pixel-byte-update-figure.tex",
-            "drafts/pixel-memory-state-figure.tex",
-            "drafts/eight-byte-sprite.tex",
-            "drafts/sprite-source-row-figure.tex",
-            "drafts/sprite-reversal-figure.tex",
-            "drafts/sprite-first-row-figure.tex",
-            "drafts/sprite-complete-sprite-figure.tex",
-            "drafts/bit-inspector.tex",
-            "drafts/bits-extensions-figure.tex",
-            "drafts/bits-result-memory-figure.tex",
-            "drafts/bits-word-report-figure.tex",
-            "drafts/bits-width-boundary-figure.tex",
-            "drafts/seven-segment-counter.tex",
-            "drafts/seven-before-write-figure.tex",
-            "drafts/seven-zero-glyph-figure.tex",
-            "drafts/seven-a-glyph-figure.tex",
-            "drafts/seven-final-f-figure.tex",
-            "drafts/marsbot-square.tex",
-            "drafts/bot-east-figure.tex",
-            "drafts/bot-south-figure.tex",
-            "drafts/bot-finished-figure.tex",
-            "drafts/bot-paused-figure.tex",
-            "drafts/bresenham-line.tex",
-            "drafts/line-first-figure.tex",
-            "drafts/line-update-figure.tex",
-            "drafts/line-middle-figure.tex",
-            "drafts/line-complete-figure.tex",
-            "drafts/life-generations.tex",
-            "drafts/life-initial-figure.tex",
-            "drafts/life-zero-figure.tex",
-            "drafts/life-one-figure.tex",
-            "drafts/life-two-figure.tex",
-            "drafts/sorting-visualizer.tex",
-            "drafts/sorting-initial-figure.tex",
-            "drafts/sorting-insertion-figure.tex",
-            "drafts/sorting-selection-figure.tex",
-            "drafts/sorting-final-figure.tex",
-            "drafts/maze-explorer.tex",
-            "drafts/maze-initial-figure.tex",
-            "drafts/maze-frontier-figure.tex",
-            "drafts/maze-path-figure.tex",
-            "drafts/maze-full-figure.tex",
-            "drafts/transpose-ordinary-figure.tex",
-            "drafts/transpose-tile-figure.tex",
-            "drafts/transpose-full-figure.tex",
-            "drafts/transpose-direct-figure.tex",
-            "drafts/ball-floor-figure.tex",
-            "drafts/ball-nearest-figure.tex",
-            "drafts/ball-reflection-figure.tex",
-            "drafts/ball-overflow-figure.tex",
-            "drafts/packet-default-figure.tex",
-            "drafts/packet-prefix-figure.tex",
-            "drafts/packet-checksum-figure.tex",
-            "drafts/ring-wrap-figure.tex",
-            "drafts/ring-full-figure.tex",
-            "drafts/ring-retry-figure.tex",
-            "drafts/utf8-pending-figure.tex",
-            "drafts/utf8-finished-figure.tex",
-            "drafts/utf8-malformed-figure.tex",
-            "drafts/utf8-truncated-figure.tex",
-            "drafts/blit-left-figure.tex",
-            "drafts/blit-full-figure.tex",
-            "drafts/blit-top-right-figure.tex",
-            "drafts/blit-bottom-left-figure.tex",
-            "drafts/expression-success-figure.tex",
-            "drafts/expression-missing-close-figure.tex",
-            "drafts/expression-literal-overflow-figure.tex",
-            "drafts/expression-zero-divisor-figure.tex",
-            "drafts/vm-halt-figure.tex",
-            "drafts/vm-budget-figure.tex",
-            "drafts/vm-capacity-figure.tex",
-            "drafts/vm-target-figure.tex",
-            "drafts/rgb-packed-figure.tex",
-            "drafts/rgb-expanded-figure.tex",
-            "drafts/rgb-preview-figure.tex",
-            "drafts/rgb-tail-figure.tex",
-            "drafts/pcm-saturated-figure.tex",
-            "drafts/pcm-wrapping-figure.tex",
-            "drafts/pcm-comparison-figure.tex",
-            "drafts/pcm-tail-figure.tex",
-            "drafts/fir-impulse-figure.tex",
-            "drafts/fir-published-figure.tex",
-            "drafts/fir-tie-figure.tex",
-            "drafts/fir-clipped-figure.tex",
-            "drafts/fir-wide-figure.tex",
-            "drafts/matmul-scalar-figure.tex",
-            "drafts/matmul-zero-figure.tex",
-            "drafts/matmul-segment-figure.tex",
-            "drafts/matmul-comparison-figure.tex",
-            "drafts/delta-atomic-figure.tex",
-            "drafts/delta-scan-figure.tex",
-            "drafts/delta-failures-figure.tex",
-            "drafts/delta-sizes-figure.tex",
-            "drafts/crc-bit-change-figure.tex",
-            "drafts/crc-table-figure.tex",
-            "drafts/crc-streaming-figure.tex",
-            "drafts/crc-failure-figure.tex",
-            "drafts/sha-schedule-figure.tex",
-            "drafts/sha-round-figure.tex",
-            "drafts/sha-padding-figure.tex",
-            "drafts/sha-file-figure.tex",
-            "drafts/chacha-quarter-figure.tex",
-            "drafts/chacha-scalar-figure.tex",
-            "drafts/chacha-msa-figure.tex",
-            "drafts/chacha-stream-figure.tex",
-            "drafts/rsa-product-figure.tex",
-            "drafts/rsa-sum-figure.tex",
-            "drafts/rsa-remainder-figure.tex",
-            "drafts/rsa-power-figure.tex",
-            "drafts/base64-pair-figure.tex",
-            "drafts/base64-padding-figure.tex",
-            "drafts/base64-sextets-figure.tex",
-            "drafts/base64-compact-figure.tex",
-            "drafts/ppm-descriptor-figure.tex",
-            "drafts/ppm-pixels-figure.tex",
-            "drafts/ppm-header-figure.tex",
-            "drafts/ppm-save-figure.tex",
-            "drafts/qoi-descriptor-figure.tex",
-            "drafts/qoi-alpha-figure.tex",
-            "drafts/qoi-encoded-figure.tex",
-            "drafts/qoi-save-figure.tex",
-            "drafts/wav-chunk-figure.tex",
-            "drafts/wav-candidate-figure.tex",
-            "drafts/wav-boundary-figure.tex",
-            "drafts/wav-pipeline-figure.tex",
-            "drafts/cbor-head-figure.tex",
-            "drafts/cbor-depth-figure.tex",
-            "drafts/cbor-record-figure.tex",
-            "drafts/cbor-pipeline-figure.tex",
-        ],
+        choices=list(PRIMARY_ENTRIES),
         default=None,
-        help="Default: both current books. Explicit main.tex builds the archived initial draft.",
+        help="Default: build both current books.",
     )
     args = parser.parse_args()
     try:
