@@ -1,4 +1,4 @@
-The current distribution is in `packages/025-sha256`. This earlier construction draft
+The current distribution is in `lessons/025-sha256/package`. This earlier construction draft
 is retained for provenance; use the package starter, public checks and prepare.py.
 
 # SHA-256 cumulative construction draft

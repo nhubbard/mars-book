@@ -57,7 +57,7 @@ development cases pass and twelve actual outputs decode independently. These che
 do not certify every possible input or complete the pending actual captures, remote controls or accessibility review. Earlier prototype measurements
 retain their original sources and boundaries.
 
-The student package is packages/032-cbor-telemetry. Seven standalone completed domains
+The student package is lessons/032-cbor-telemetry/package. Seven standalone completed domains
 contain 775 cases; 56 guided scripts contain 109 checkpoint cases. The completed checks
 pass on two algorithms at both layouts (3100 cases), and guided checks pass on cumulative
 and completed sources at both layouts (436 cases). The host model agrees with an

@@ -1,4 +1,4 @@
-The current student distribution is `packages/026-chacha20`; this draft remains
+The current student distribution is `lessons/026-chacha20/package`; this draft remains
 construction provenance. Use the packaged helper and starter for current student work.
 
 # ChaCha20 cumulative construction

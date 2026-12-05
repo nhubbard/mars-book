@@ -1,7 +1,7 @@
 # FIR construction draft
 
 This retained draft records the original construction work. Use
-packages/021-fixed-point-fir for the current student distribution, public checks and
+lessons/021-fixed-point-fir/package for the current student distribution, public checks and
 listening renderer. The native chapter is now included in main.tex. This draft is
 not the released ZIP. Actual captures and the interactive runner remain pending.
 

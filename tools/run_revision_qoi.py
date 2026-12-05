@@ -41,7 +41,7 @@ def run(
             + END
         )
     else:
-        path = ROOT / "packages/030-qoi/fixtures/fixture.py"
+        path = ROOT / "lessons/030-qoi/package/fixtures/fixture.py"
         spec = importlib.util.spec_from_file_location("qoi_public_fixture", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -59,7 +59,7 @@ def run(
         if mirror
         else rgba
     )
-    source = source or ROOT / "revision/labs/files/qoi-codec.asm"
+    source = source or ROOT / "code/labs/qoi-codec.asm"
     text = source.read_text()
     selector = "mode: .word 0" if text.count("mode: .word 0") == 1 else "mode: .word 7"
     if text.count(selector) != 1:

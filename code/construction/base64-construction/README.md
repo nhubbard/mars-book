@@ -1,4 +1,4 @@
-The current student distribution is `packages/028-base64`; this directory retains
+The current student distribution is `lessons/028-base64/package`; this directory retains
 construction provenance. Use the packaged starter and helper for student work.
 
 # Base64 cumulative construction

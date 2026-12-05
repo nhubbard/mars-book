@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def measure(java, cli, output):
-    source = ROOT / "revision/labs/files/delta-codec.asm"
-    model = ROOT / "packages/023-delta-varint/checks/kernel.kts"
+    source = ROOT / "code/labs/delta-codec.asm"
+    model = ROOT / "lessons/023-delta-varint/package/checks/kernel.kts"
     output.mkdir(parents=True, exist_ok=False)
     checks = output / "measure.kts"
     prefix = model.read_text().split("val examples=", 1)[0]

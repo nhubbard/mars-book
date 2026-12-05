@@ -1,4 +1,4 @@
-The current distributable material is in `packages/022-blocked-matmul`. This earlier
+The current distributable material is in `lessons/022-blocked-matmul/package`. This earlier
 construction draft is retained for provenance. Use the package starter, public checks
 and prepare.py for current student work.
 

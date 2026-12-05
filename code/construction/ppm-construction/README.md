@@ -29,7 +29,7 @@ a screenshot or annotation-coordinate receipt.
 Guided observations constrain this illustrated construction. Completed free-writing
 checks accept equivalent algorithms, frames and register assignments. Instructor hint
 and progression policy fields will use the shared exercise protocol; this draft does
-not implement remote enforcement. The packaged counterpart is `packages/029-binary-ppm`. The author’s substantial
+not implement remote enforcement. The packaged counterpart is `lessons/029-binary-ppm/package`. The author’s substantial
 prose rewrite remains deferred until all 35 drafts exist.
 
 ## Public completion feedback
@@ -39,4 +39,4 @@ checks. Run a domain with `java -jar /path/to/cli.jar grade checks/parse.kts you
 See `checks/README.md` for the domains and fixture requirements. They accept equivalent
 complete implementations and do not require the illustrated scratch-register allocation
 or frame. The packaged counterpart includes exported guided checks and is included in the main
-manuscript; see `packages/029-binary-ppm`.
+manuscript; see `lessons/029-binary-ppm/package`.

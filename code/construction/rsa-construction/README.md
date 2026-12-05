@@ -1,4 +1,4 @@
-The current student distribution is `packages/027-rsa-arithmetic`; this draft remains
+The current student distribution is `lessons/027-rsa-arithmetic/package`; this draft remains
 construction provenance. Use its packaged starter and helper for current student work.
 
 # RSA arithmetic cumulative construction

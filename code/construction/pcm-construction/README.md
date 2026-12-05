@@ -1,7 +1,7 @@
 # PCM construction draft
 
 This retained construction draft records the original forty-step development. The
-current student package is packages/020-pcm-mixing, including per-step checks and
+current student package is lessons/020-pcm-mixing/package, including per-step checks and
 listening fixtures. The directly edited native chapter is included in main.tex as
 chapter twenty. Use the package for distributions; this draft is not a released archive.
 Actual IDE captures and the interactive runner remain pending.

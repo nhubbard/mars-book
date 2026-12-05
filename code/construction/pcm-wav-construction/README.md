@@ -46,7 +46,7 @@ measurement boundaries; the new construction contains additional routes and guar
 
 Public feedback is now exported in checks/: seven completed-interface domains and 64
 guided scripts with 127 checkpoint cases. Guided checks stop at the checkpoint and
-can be rerun after later regions are completed. The student package is packages/031-pcm-wav;
+can be rerun after later regions are completed. The student package is lessons/031-pcm-wav/package;
 it retains native LaTeX text and excludes all instructor keys and solutions. Separate
 instructor materials remain private. The four capture
 plans have no actual IDE pixels or coordinate receipts. Remote progression/hint

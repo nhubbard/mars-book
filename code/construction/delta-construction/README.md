@@ -1,4 +1,4 @@
-The current distribution is in `packages/023-delta-varint`. This earlier draft is
+The current distribution is in `lessons/023-delta-varint/package`. This earlier draft is
 retained for provenance; use the package starter, public checks and prepare.py for
 current student work.
 
