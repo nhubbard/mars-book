@@ -44,7 +44,6 @@ import com.intellij.openapi.wm.WindowManager
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.xdebugger.XDebuggerManager
 import java.awt.Rectangle
-import java.awt.Robot
 import java.awt.Window
 import java.nio.file.Files
 import java.nio.file.Path
@@ -262,7 +261,8 @@ internal suspend fun captureBookPresentation(
               val root = checkNotNull(WindowManager.getInstance().getFrame(project)).rootPane
               Rectangle(root.locationOnScreen, root.size)
             }
-        val image = withContext(Dispatchers.IO) { Robot().createScreenCapture(viewport) }
+        val screen = withContext(Dispatchers.IO) { captureBookScreen(viewport) }
+        val image = screen.image
         withContext(Dispatchers.EDT) {
           val root = checkNotNull(WindowManager.getInstance().getFrame(project)).rootPane
           check(
@@ -302,7 +302,8 @@ internal suspend fun captureBookPresentation(
         }
         val callouts = observed.map { row ->
           @Suppress("UNCHECKED_CAST") val bounds = row["screenBounds"] as Rectangle
-          row.filterKeys { it != "screenBounds" } + ("box" to captureBox(bounds, viewport))
+          row.filterKeys { it != "screenBounds" } +
+              ("box" to scaleBookBox(captureBox(bounds, viewport), screen.scale))
         }
         withContext(Dispatchers.IO) {
           val png = output.resolve(figure.id + ".png")
@@ -335,7 +336,7 @@ internal suspend fun captureBookPresentation(
                   "exitCode" to process.get()?.exitCode,
                   "ideBuild" to ApplicationInfo.getInstance().build.asString(),
                   "locale" to Locale.getDefault().toLanguageTag(),
-                  "scale" to 1,
+                  "scale" to screen.scale,
                   "captureDriverSha256" to
                       captureSha256(
                           Files.readAllBytes(

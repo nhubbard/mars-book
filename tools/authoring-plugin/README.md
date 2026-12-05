@@ -89,6 +89,8 @@ text, the source stop, actual locale and viewport, the IDE build, source provena
 MARS archive digest and installed authoring JAR digest. Native Swing bounds resolve the callouts. Trainer highlights are cleared without drawing a temporary overlay during capture, so the PNG stays unannotated and the print annotations remain native LaTeX. The platform remote-driver
 screenshot transport belongs to the external test process; this installed plugin uses
 JDK screen capture restricted to its own IDE root instead of depending on that transport.
+It saves the highest native-resolution variant and scales logical UI callout bounds to
+PNG pixels. The receipt records the measured scale and actual PNG dimensions.
 
 The current graphical fixture uses video recipe `s05-1` and fills only the first five
 construction regions. The next pointer-advance region remains unfinished. Two normal

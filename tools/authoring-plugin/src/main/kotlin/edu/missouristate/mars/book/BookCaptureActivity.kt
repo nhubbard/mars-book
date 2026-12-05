@@ -48,9 +48,7 @@ import com.intellij.xdebugger.evaluation.EvaluationMode
 import java.awt.Color
 import java.awt.Component
 import java.awt.Rectangle
-import java.awt.Robot
 import java.awt.Window
-import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
@@ -625,7 +623,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
                 }
             withContext(Dispatchers.IO) {
               Files.newOutputStream(diagnostic, CREATE_NEW).use {
-                check(ImageIO.write(Robot().createScreenCapture(bounds), "png", it))
+                check(ImageIO.write(captureBookScreen(bounds).image, "png", it))
               }
             }
           }
@@ -956,11 +954,8 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
         }
     // The platform's remote-driver screenshot transport is a test-process API. The installed
     // authoring plugin uses the same JDK screen-capture facility, limited to its own IDE root.
-    val screenImages =
-        withContext(Dispatchers.IO) {
-          Robot().createMultiResolutionScreenCapture(snapshot.first).resolutionVariants
-        }
-    val image = screenImages.first() as BufferedImage
+    val screen = withContext(Dispatchers.IO) { captureBookScreen(snapshot.first) }
+    val image = screen.image
     val photograph = requireBookLightPhotograph(image)
     var screenEvidence: BookBitmapScreenEvidence? = null
     var labEvidence: Map<String, Any>? = null
@@ -998,7 +993,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
                   canvas.locationOnScreen.y - snapshot.first.y,
               )
             }
-        val photograph = observed.copy(bounds = relative)
+        val photograph = observed.copy(bounds = scaleBookRectangle(relative, screen.scale))
         val evidence = photograph.screenEvidence(image, expectedBitmap)
         screenEvidence = evidence
         if (evidence.maximumChannelError > expectedBitmap.view.screenChannelTolerance) {
@@ -1018,7 +1013,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
               }
           val diagnostic =
               mapOf(
-                  "bounds" to relative,
+                  "bounds" to photograph.bounds,
                   "differentPixels" to differences.size,
                   "samples" to differences.take(32),
                   "colorSpace" to image.colorModel.colorSpace.toString(),
@@ -1029,9 +1024,6 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
             Files.newOutputStream(output.resolve(figure.id + "-failed.png"), CREATE_NEW).use {
               check(ImageIO.write(image, "png", it))
             }
-            val native = screenImages.last() as BufferedImage
-            Files.newOutputStream(output.resolve(figure.id + "-failed-native.png"), CREATE_NEW)
-                .use { check(ImageIO.write(native, "png", it)) }
             Files.writeString(
                 output.resolve(figure.id + "-pixel-failure.json"),
                 GsonBuilder().setPrettyPrinting().create().toJson(diagnostic),
@@ -1068,7 +1060,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
           "MarsBot detail bounds changed during capture"
         }
         botEvidence =
-            bot.board.screenEvidence(image, snapshot.first) +
+            bot.board.screenEvidence(screen.logicalImage, snapshot.first) +
                 mapOf("selectedExecution" to bot.selectedExecution)
       }
       figure.cacheView?.let { view ->
@@ -1118,7 +1110,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
                 "selectedExecution" to lab.selectedExecution,
                 "timerRemaining" to 0,
                 "pressedKeys" to emptyList<String>(),
-                "samples" to lab.screenEvidence(image, snapshot.first),
+                "samples" to lab.screenEvidence(screen.logicalImage, snapshot.first),
             )
       }
       figure.valueBase?.let { base ->
@@ -1183,7 +1175,11 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
                         "screen" to screenEvidence,
                     )
                   },
-              "callouts" to snapshot.second,
+              "callouts" to
+                  snapshot.second.map { row ->
+                    @Suppress("UNCHECKED_CAST") val box = row["box"] as Map<String, Int>
+                    row + ("box" to scaleBookBox(box, screen.scale))
+                  },
               "observedDebuggerRows" to snapshot.third,
               "fileFixture" to
                   figure.fileFixture?.let {
@@ -1222,7 +1218,7 @@ class BookCaptureActivity : ProjectActivity, PluginAware {
                       ),
                   ),
               "locale" to Locale.getDefault().toLanguageTag(),
-              "scale" to 1,
+              "scale" to screen.scale,
           )
       Files.writeString(
           output.resolve(figure.id + ".json"),

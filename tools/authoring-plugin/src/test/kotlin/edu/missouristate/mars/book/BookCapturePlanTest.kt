@@ -1,6 +1,7 @@
 package edu.missouristate.mars.book
 
 import java.awt.Rectangle
+import java.awt.image.BufferedImage
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -109,5 +110,27 @@ class BookCapturePlanTest {
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         captureSha256(byteArrayOf()),
     )
+  }
+
+  @Test
+  fun `retains native HiDPI pixels and scales receipt boxes`() {
+    val viewport = Rectangle(100, 200, 1280, 900)
+    val logical = BufferedImage(1280, 900, BufferedImage.TYPE_INT_RGB)
+    val native = BufferedImage(2560, 1800, BufferedImage.TYPE_INT_RGB)
+    val capture = selectBookScreenCapture(viewport, listOf(logical, native))
+    assertEquals(2, capture.scale)
+    assertEquals(native, capture.image)
+    assertEquals(logical, capture.logicalImage)
+    assertEquals(
+        mapOf("x" to 30, "y" to 40, "width" to 320, "height" to 48),
+        scaleBookBox(captureBox(Rectangle(115, 220, 160, 24), viewport), capture.scale),
+    )
+    assertEquals(Rectangle(30, 40, 320, 48), scaleBookRectangle(Rectangle(15, 20, 160, 24), 2))
+    assertThrows<IllegalArgumentException> {
+      selectBookScreenCapture(
+          viewport,
+          listOf(logical, BufferedImage(2560, 1700, BufferedImage.TYPE_INT_RGB)),
+      )
+    }
   }
 }

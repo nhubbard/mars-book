@@ -17,7 +17,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.wm.WindowManager
 import java.awt.Rectangle
-import java.awt.Robot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
@@ -174,7 +173,8 @@ internal suspend fun captureBookComponent(
     }
   }
   withContext(Dispatchers.IO) {
-    val image = Robot().createScreenCapture(bounds)
+    val screen = captureBookScreen(bounds)
+    val image = screen.image
     val photograph = requireBookLightPhotograph(image)
     val png = output.resolve("$id.png")
     Files.newOutputStream(png, CREATE_NEW).use { check(ImageIO.write(image, "png", it)) }
@@ -191,6 +191,7 @@ internal suspend fun captureBookComponent(
                     "photograph" to photograph,
                     "width" to image.width,
                     "height" to image.height,
+                    "scale" to screen.scale,
                     "pngSha256" to captureSha256(Files.readAllBytes(png)),
                 ),
             ),
