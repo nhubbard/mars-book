@@ -41,3 +41,26 @@ For a substantial redesign, produce a dependency map and revised scope first; pi
 Use existing canonical folders, styles, source files, and build commands. Do not create new revision trees, duplicate code, migrate unrelated files, or delete historical work without authorization. Prefer including tested code from canonical files rather than copying listings. Keep generated outputs in the existing build location.
 
 A chapter is not accepted merely because code passes tests or the PDF compiles. Report the outcomes taught, evidence of prerequisite closure, exercise alignment, technical checks actually run, rendered pages inspected, and any unresolved issues. Do not claim that simulated reader review substitutes for real student feedback. If a tool, source, or build is unavailable, report the limitation rather than inventing evidence.
+
+## Substantive revision acceptance
+
+When a pedagogical audit identifies structural deficiencies, do not treat preservation of the existing instructional sequence as a default requirement.
+
+A structural revision must change the learning experience, not merely the wording used to describe it.
+
+The following are insufficient remedies when the underlying instructional deficiencies remain:
+
+- Adding a paragraph before an existing complex example.
+- Mentioning high-level equivalents without presenting a worked translation.
+- Describing a hypothetical experiment without supplying a usable example.
+- Adding another prediction to an otherwise unchanged lesson.
+- Replacing terminology without developing the underlying mental model.
+- Reporting technical validation as evidence of pedagogical improvement.
+
+For each identified deficiency, demonstrate the remedy in the rendered publication.
+
+Where diagrams, runnable examples, worked translations, or formative exercises are required, identify their concrete locations. A statement that the chapter contains these features is not evidence that they exist.
+
+Preserve existing projects and protected human-authored material, but do not preserve AI-authored instructional structure at the expense of educational effectiveness.
+
+An author-rejected pilot must be reconsidered from first principles rather than subjected to another minimal editing pass.
