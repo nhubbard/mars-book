@@ -1,7 +1,0 @@
-# IDE capture procedure
-
-Use a dedicated test instance, IntelliJ Light and a light editor scheme, pinned IDE/MARS versions, English locale and recipe-defined viewport and fonts. Read upstream AGENTS.md before upstream work. Before every upstream sandbox launch run the actual Gradle clean cleanSandbox runIde tasks. Do not replace these with an assumed equivalent without author authorization.
-
-Open only the correct fixture. Run or debug to the recipe boundary; account for source versus machine steps. Assert source identity, expected machine state, console output and light theme as applicable. Wait for ready UI state. A failed assertion blocks publication. Capture real raw PNGs; retain coordinates from actual UI element bounds, semantic descriptions, and receipts. Preserve package/version, source and PNG hashes, IDE/MARS revision, viewport, locale and captured assertions where the current workflow supports them. Render callouts in native LaTeX. Review final print size and grayscale, and avoid personal paths, credentials and unrelated UI.
-
-Never invent screenshots, coordinates, observed values or completed receipts. Synthetic conceptual diagrams are useful but must not be presented as actual IDE screenshots. Keep the original capture-workflow.md technical schemas, commands and evidence available until their consumers are verified against the new layout. Do not append individual capture milestones to this policy.

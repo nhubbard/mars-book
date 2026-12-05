@@ -32,7 +32,6 @@ explicit placeholders in the book. The SVG is a Markdown preview. The print buil
 LaTeX/TikZ callouts, captions, and alternatives; see [latex-publication.md](latex-publication.md).
 
 
-
 ## Native multi-view receipts
 
 A version-two `native-composite` receipt distinguishes the rendered LaTeX preview

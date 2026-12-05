@@ -8,7 +8,7 @@ Teach students who know basic high-level programming but have no assembly experi
 
 Use sentence-case headings and captions, consistent terminology and notation, ordinary operation names, accurate attribution, and evidence-based claims. Wikipedia editorial guidance is useful for these matters but does not govern instructional depth. Avoid inflated claims, ornamental language, redundant summaries and formulaic repetition. Purposeful repetition, motivating questions, analogies, examples and incremental reasoning are appropriate when they support learning.
 
-Codex drafts coherent teaching prose, including motivation and transitions. Human editorial judgment remains authoritative. Protect human-authored passages: edit only with explicit authorization, record substantial AI revisions and review status in the ordinary Git commit; the retired `book/editorial-log.json` remains in historical Git, and preserve the original through Git history.
+Codex drafts coherent teaching prose, including motivation and transitions. Human editorial judgment remains authoritative. Protect human-authored passages: edit them only with explicit authorization and preserve the originals in Git history. Record substantial AI revisions and their review status in ordinary Git commits. The retired `book/editorial-log.json` remains available in historical Git.
 
 ## Teaching requirements
 
