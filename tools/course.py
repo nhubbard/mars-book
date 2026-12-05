@@ -9,6 +9,8 @@ import re
 import subprocess
 import zipfile
 
+import native_lesson
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -30,7 +32,7 @@ def within(root, relative):
 def package_path(package_id):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", package_id):
         raise ValueError("Invalid package ID")
-    return within(ROOT / "packages", package_id)
+    return within(ROOT / "lessons" / package_id, "package")
 
 
 def validate_capture_mode(figure, raw):
@@ -375,6 +377,56 @@ def bundle(package_id, output=None):
     return output
 
 
+def package_ids():
+    return sorted(p.parent.parent.name for p in (ROOT / "lessons").glob("*/package/package.json"))
+
+
+def validate_course():
+    packages = package_ids()
+    for package_id in packages:
+        validate(package_id)
+    index_path = ROOT / "lessons/index.json"
+    index = read_json(index_path)
+    seen = set()
+    for unit in index["units"]:
+        ident = unit["id"]
+        if ident in seen or unit["source"] != f"lessons/{ident}":
+            raise ValueError(f"Invalid or duplicate native lesson {ident}")
+        seen.add(ident)
+        within(ROOT, unit["writtenLab"])
+        source = within(ROOT, unit["source"])
+        manifest = read_json(within(source, "package.json"))
+        if manifest["id"] != ident:
+            raise ValueError(f"Native lesson ID differs: {ident}")
+    print(f"Valid course: {len(packages)} exercise packages, {len(seen)} native lessons")
+    return index
+
+
+def build_course():
+    index = validate_course()
+    build_dir = ROOT / "build"
+    for name in ("main.pdf", "lab-book.pdf"):
+        within(build_dir, name)
+    members = {f"books/{name}": build_dir / name for name in ("main.pdf", "lab-book.pdf")}
+    members["lessons/index.json"] = ROOT / "lessons/index.json"
+    for unit in index["units"]:
+        archive = build_dir / "native-lessons" / unit["archive"]
+        native_lesson.bundle(ROOT / unit["source"], archive)
+        members[f"labs/{archive.name}"] = archive
+    for ident in package_ids():
+        archive = bundle(ident)
+        members[f"exercises/{archive.name}"] = archive
+    output = build_dir / "student-course.zip"
+    with zipfile.ZipFile(output, "w") as zipped:
+        for name, path in sorted(members.items()):
+            item = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            item.compress_type = zipfile.ZIP_DEFLATED
+            item.external_attr = 0o100644 << 16
+            zipped.writestr(item, path.read_bytes())
+    print(output)
+    return output
+
+
 def reading_segments(root, data, figure_ids=None):
     reading = read_json(within(root, data["reading"]))
     if reading["formatVersion"] != 1:
@@ -432,19 +484,25 @@ def grade(package_id, cli, source, java="java"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["validate", "build", "check"])
-    parser.add_argument("--package", default="001-console-calculation")
+    parser.add_argument("--package")
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--java", default="java")
     args = parser.parse_args()
     if args.action == "validate":
-        _, data = validate(args.package)
-        print(f"Valid {data['id']} {data['version']}: {len(data['steps'])} steps")
+        if args.package:
+            _, data = validate(args.package)
+            print(f"Valid {data['id']} {data['version']}: {len(data['steps'])} steps")
+        else:
+            validate_course()
     elif args.action == "build":
-        print(bundle(args.package))
+        if args.package:
+            print(bundle(args.package))
+        else:
+            build_course()
     else:
-        if not args.cli or not args.source:
-            parser.error("check requires --cli and --source")
+        if not args.cli or not args.source or not args.package:
+            parser.error("check requires --package, --cli and --source")
         grade(args.package, args.cli, args.source, args.java)
 
 
