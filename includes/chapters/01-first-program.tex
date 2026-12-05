@@ -40,6 +40,30 @@ A register is closer to a named temporary variable than to an entire object in
 memory: one instruction can read it or replace its value. Its name begins with
 \texttt{\$}, as in \texttt{\$t0}. A register does not remember whether its bits
 mean an input, an answer, or an address. The program gives them those roles.
+MIPS64 has 32 general-purpose integer registers, each 64 bits wide. Their
+conventional names suggest roles; the name itself does not change how an
+addition reads the register.
+
+\begin{center}
+  \small
+  \begin{tabular}{llp{0.53\linewidth}}
+    \toprule
+    Names & Count & Meaning to recognize for now \\
+    \midrule
+    \texttt{\$zero} & 1 & Always reads as zero; a write cannot retain a value. \\
+    \texttt{\$t0}--\texttt{\$t9} & 10 & Temporary values for calculations. \\
+    \texttt{\$a0}--\texttt{\$a3} & 4 & Argument values; MARS uses \texttt{\$a0} for output data. \\
+    \texttt{\$v0}--\texttt{\$v1} & 2 & Results; MARS also uses \texttt{\$v0} for service selection. \\
+    \texttt{\$s0}--\texttt{\$s7} & 8 & Names for values kept across function calls. \\
+    \texttt{\$at}, \texttt{\$k0}--\texttt{\$k1} & 3 & Reserved for assembler or system use. \\
+    \texttt{\$gp}, \texttt{\$sp}, \texttt{\$fp}, \texttt{\$ra} & 4 & Addresses used by later program structures. \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+For this chapter, work with temporary registers and the MARS service
+registers. Later chapters explain the rules that let functions share the
+others safely.
 Memory addresses, byte layout, and arithmetic width need careful treatment; the
 following chapters develop them. Here we use small integers whose results are
 unambiguous, and we keep all arithmetic inputs in registers.
@@ -47,8 +71,8 @@ unambiguous, and we keep all arithmetic inputs in registers.
 \begin{MARSExercise}{Follow one step}
 Imagine \texttt{\$t0} holds 7 and \texttt{\$t1} holds 5. An addition reads both
 and writes 12 to \texttt{\$t2}. Name the value that changes, then name the two
-values that remain available. The destination changes to 12; the sources remain
-7 and 5. Reading a register does not empty it.
+values that remain available. Record your prediction before reading the
+register-transfer diagram below. Reading a register does not empty it.
 \end{MARSExercise}
 
 \section{Place the first values in registers}
@@ -60,6 +84,9 @@ the number. After that line executes, \texttt{\$t0} contains 7. Executing
 \texttt{li \$t1, 5} similarly puts 5 in another register without changing
 \texttt{\$t0}. If we omitted the second line, we would have no justified value
 for \texttt{\$t1}; the addition would depend on an accidental initial state.
+
+\MARSInstructionSyntax{li destination, constant}{The first operand names the
+register to replace; the second gives the value to put there.}
 
 \texttt{li} is a convenient \emph{pseudoinstruction}: the assembler can expand it
 into one or more machine instructions. With these small constants, the source
@@ -82,6 +109,9 @@ first source, second source. This operation adds the two 64-bit register values
 and writes the result to \texttt{\$t2}. For 7 and 5 it writes 12. The two
 source registers still hold 7 and 5.
 
+\MARSInstructionSyntax{daddu destination, source1, source2}{Read both source
+registers, add their full 64-bit values, and write the destination.}
+
 \input{includes/figures/first-program/instruction-operands}
 \input{includes/figures/first-program/register-transfer}
 
@@ -93,10 +123,9 @@ repeatedly add to a value while the instruction is being read.
 
 \begin{MARSExercise}{Choose the destination}
 If you want to keep the 12 in \texttt{\$t2}, where could you put the new 19?
-Use \texttt{daddu \$t3, \$t2, \$t0}. Predict all four registers afterward:
-\texttt{\$t0}=7, \texttt{\$t1}=5, \texttt{\$t2}=12, and \texttt{\$t3}=19.
-Changing the first operand chooses what is replaced; it does not change the
-numbers supplied by the two sources.
+Write an addition that uses \texttt{\$t0} and \texttt{\$t2} while choosing a
+different destination. Predict all four registers afterward. The extended
+program later in this chapter lets you check your choice.
 \end{MARSExercise}
 
 \section{Run a complete program with no output}
@@ -122,7 +151,7 @@ observe:
     syscall
 \end{minted}
 
-The \texttt{code/labs/} paths in this chapter name files in the public source
+The \texttt{code/labs/} paths in this book name files in the public source
 repository. If you have only the PDF, save each complete listing you want to
 run as a new \texttt{.asm} file. This first source is also
 \texttt{code/labs/register-arithmetic.asm}. Run it with the
@@ -132,6 +161,12 @@ breakpoint on the line after \texttt{observe:} and start Debug. The pause occurs
 result. The register view should show 7, 5 and 12 in \texttt{\$t0},
 \texttt{\$t1} and \texttt{\$t2}. If it does not, first check that you opened
 this file and that the highlighted next instruction is the one you intended.
+
+The debugger shows these values in hexadecimal. The prefix \texttt{0x} means
+base 16, which uses the digits 0--9 and A--F. Here \texttt{0x7} is 7,
+\texttt{0x5} is 5, and \texttt{0xc} is 12 in decimal. Leading zeros fill out
+the 64-bit display without changing the value. Chapter~\ref{revision:integer-representation}
+develops hexadecimal and bit patterns systematically.
 
 \input{includes/figures/first-program/ide-orientation}
 
@@ -187,6 +222,9 @@ A copy is different from a move of a physical object. The convenient source
 line \texttt{move \$t1, \$t3} copies the value in \texttt{\$t3} into
 \texttt{\$t1}. Afterward both can hold 19; \texttt{\$t3} has not been
 emptied. Like \texttt{li}, \texttt{move} is an assembler pseudoinstruction.
+Assembly comments begin with \texttt{\#}. The assembler ignores the rest of
+that source line. We use comments to state an intention that is easy to miss,
+not to narrate every instruction.
 The high-level update and its register choices line up as follows:
 
 \noindent\begin{minipage}[t]{0.46\linewidth}
@@ -222,6 +260,7 @@ main:
     li $t0, 7
     li $t1, 5
     daddu $t2, $t0, $t1
+    # Keep the first sum while computing the next value.
     daddu $t3, $t2, $t0
     move $t1, $t3
 observe:
@@ -229,6 +268,7 @@ observe:
     syscall
 \end{minted}
 
+\begin{MARSWorkedExample}{Track the value of each register}
 At \texttt{observe} in \texttt{code/labs/register-transfers.asm}, the registers
 hold 7, 19, 12 and 19 in \texttt{\$t0} through \texttt{\$t3}. Follow the
 changes in order:
@@ -252,11 +292,12 @@ in a register we have not written is not evidence that our program computed it.
 When \texttt{\$t1} changes to 19, the old 5 is gone from that register. It is
 still available indirectly through 12 and 7 only if you deliberately compute
 it again; the processor does not keep a hidden copy for you.
+\end{MARSWorkedExample}
 
 \begin{MARSExercise}{Find the first wrong state}
 Suppose the second addition accidentally names \texttt{\$t1} instead of
-\texttt{\$t0} as its final source. Predict its destination before running: it
-writes $12+5=17$. The earlier 12 is still correct. In Debug, locate the first
+\texttt{\$t0} as its final source. Predict its destination before running.
+In Debug, locate the first
 step where the program and the intended trace disagree. Repair the source operand
 and check the trace again. A wrong final value is easier to diagnose when you
 know the last correct intermediate value.
@@ -274,6 +315,10 @@ Service 1 consumes a signed 32-bit integer, which is enough for our small
 examples. Chapter~\ref{revision:integer-representation} explains widths in
 detail.
 
+\MARSArchitectureNote{Service numbers 1, 4, 5, and 10 describe MARS's
+educational interface. Another MIPS64 environment can use a different
+input/output interface.}
+
 We keep the answer in \texttt{\$t2} until the output request is ready.
 \texttt{move \$a0, \$t2} copies it into the argument register. Loading 1 into
 \texttt{\$v0} selects integer output; it does not change \texttt{\$t2} or
@@ -290,6 +335,7 @@ main:
     li $t0, 7
     li $t1, 5
     daddu $t2, $t0, $t1
+    # Give the print service the calculated value.
     move $a0, $t2
     li $v0, 1
     syscall
@@ -326,6 +372,7 @@ strings, memory declarations or address calculations.
 main:
     li $v0, 5
     syscall
+    # Keep the input before $v0 selects another service.
     move $t0, $v0
     daddu $t1, $t0, $t0
     move $a0, $t1
@@ -355,8 +402,8 @@ for that last operation. The supplied final program uses
 sign-extended result in the 64-bit register. Within our stated input range,
 they produce the same $2x+1$ results as the full-width operations used earlier.
 Chapter~\ref{revision:integer-representation} explains what changes at a word
-boundary. We keep the supplied word-operation source here because it is also
-the program used by the companion interactive lesson and verified captures.
+boundary. The final example uses these word operations so you can see their
+effect before comparing them with full-width arithmetic.
 
 At this stage the input service has just returned a number in \texttt{\$v0}.
 These two lines are the calculation stage, not a standalone program:
@@ -460,8 +507,8 @@ done:
 
 Run \texttt{code/labs/console.asm} and enter 20. The output ends with
 \texttt{Twice your number plus one is: 41}. With $-3$ it ends with $-5$.
-The admitted inputs are $-1000$ through 1000; the source assumes that range
-rather than checking it. Trace input 20 through three boundaries:
+Use inputs from $-1000$ through 1000; the program does not check that range.
+Trace input 20 through three boundaries:
 
 \begin{center}
   \begin{tabular}{lll}
@@ -476,12 +523,12 @@ rather than checking it. Trace input 20 through three boundaries:
   \end{tabular}
 \end{center}
 
-The last row explains a common error. Copying \texttt{\$v0} rather than
-\texttt{\$t0} into \texttt{\$a0} before integer output prints a service
-number instead of the answer. The arithmetic may still be correct. In Debug,
-find the last boundary with a correct answer, then inspect the next operation
-that prepared the output argument. The companion lab develops this diagnosis
-with the actual program and its captured pauses.
+\MARSCommonMistake{Copying \texttt{\$v0} rather than \texttt{\$t0} into
+\texttt{\$a0} before integer output prints a service number instead of the
+answer. The arithmetic may still be correct. In Debug, find the last boundary
+with a correct answer, then inspect the operation that prepared the output
+argument.} The companion lab develops this diagnosis with the actual program
+and its captured pauses.
 
 \section{Practice from tracing to construction}
 

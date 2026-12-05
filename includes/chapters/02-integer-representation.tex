@@ -2,17 +2,18 @@
 \MARSChapterHeading{Registers and integer representation}
 \label{revision:integer-representation}
 
-In the first program, we treated a register as a place to keep a number. That
-model was sufficient for small calculations. Now consider a debugger showing
-\texttt{0x0000000000000080}. Is the value 128 or $-128$? To answer, we need to
-know which bits belong to the value and how those bits are interpreted.
+The first chapter used small numbers whose meaning was easy to see. To work with
+larger or negative numbers, we need to distinguish a number from the pattern of
+bits that stores it. A debugger might show \texttt{0x0000000000000080}; whether
+that means 128 or $-128$ depends on which bits are being interpreted and how.
+We will begin with ordinary counting and arithmetic, then use those ideas to
+explain two views of one byte in a complete console program.
 
-We will write a small byte inspector. It accepts a decimal integer from 0 through
-255 and prints two interpretations of its low eight bits: an unsigned value and
-a signed value. Input 128 will produce 128 and $-128$. The program will help us
-separate three questions: what bits are present, how wide the value is, and what
-number those bits represent. Those questions also arise when a program reads a
-pixel, a character or a sample from memory.
+By the end, you should be able to convert small values between decimal, binary
+and hexadecimal; explain signed and unsigned interpretations at a stated width;
+predict the result of an ordinary arithmetic instruction; and choose a word or
+doubleword operation deliberately. These skills will matter when later programs
+read a pixel, character or sample from memory.
 
 \section{Counting with bits}
 
@@ -40,6 +41,12 @@ them the integers 0 through 255. The largest pattern, \texttt{11111111}, represe
 $128+64+32+16+8+4+2+1=255$. There is no ninth position available to store 256.
 Width therefore limits the values a representation can hold.
 
+\begin{MARSExercise}{Build a value from bits}
+Write 13 as an eight-bit binary pattern. Mark the positions that contribute to
+the sum, then change only bit 3. Predict the new unsigned value before checking
+the place-value row above.
+\end{MARSExercise}
+
 A MIPS64 general-purpose integer register has 64 bits. We can use its low eight
 bits to hold a byte value, but doing so does not shrink the register. The remaining
 56 bits still exist. An instruction's rules determine whether those other bits
@@ -63,6 +70,11 @@ Two hexadecimal digits describe eight bits. Sixteen hexadecimal digits describe
 \texttt{0x0000000000000096} still has the unsigned value 150. When you inspect a
 register, count the digits before deciding whether you are looking at a byte,
 a 32-bit word or a complete 64-bit value.
+
+\begin{MARSExercise}{Read an unfamiliar hexadecimal byte}
+Split \texttt{0x2D} into two groups of four bits. Find its unsigned decimal
+value without a converter, then check by computing $2\times16+13$.
+\end{MARSExercise}
 
 \section{Giving the same bits a signed meaning}
 
@@ -108,6 +120,10 @@ make a later 64-bit calculation use $-1$, the program must \emph{extend} that
 signed byte into the register. Predict the resulting upper bits before reading
 the next section.
 
+\MARSArchitectureNote{A register has 64 bits, but a byte or word instruction
+can tell the processor to interpret only part of them. Always state the width
+when you explain a signed value.}
+
 \section{Extending a value to register width}
 
 Suppose a byte's bits must become a value in a 64-bit register. For an unsigned
@@ -148,7 +164,155 @@ For the preceding \texttt{0xFF} prediction, zero extension gives
 the operation that produced each value. Record the complete destination when
 you compare a prediction with Debug.
 
-\section{A complete byte inspector}
+\section{Ordinary integer arithmetic}
+
+Representation matters even when no bytes are being inspected. Start with two
+ordinary signed values, 23 and 5. A familiar calculation can name several
+results at once:
+
+\noindent\begin{minipage}[t]{0.47\linewidth}
+\MARSCodeLabel{High-level calculation}
+\begin{minted}{java}
+long x = 23, y = 5;
+long sum = x + y;
+long difference = x - y;
+long product = x * y;
+long quotient = x / y;
+long remainder = x % y;
+long adjusted = x - 3;
+\end{minted}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\MARSCodeLabel{Register operations}
+\begin{minted}{mars-idea}
+    daddu $t2, $t0, $t1
+    dsubu $t3, $t0, $t1
+    dmul $t4, $t0, $t1
+    ddiv $t5, $t0, $t1
+    dmod $t6, $t0, $t1
+    daddiu $t7, $t0, -3
+\end{minted}
+\end{minipage}
+
+Here \texttt{\$t0} holds \texttt{x} and \texttt{\$t1} holds \texttt{y}.
+Each result gets a different destination, so the two inputs remain available.
+The names \texttt{daddu} and \texttt{dsubu} describe 64-bit addition and
+subtraction without a signed-overflow exception. \texttt{dmul} writes the low
+64 bits of a product. The Release 6 \texttt{ddiv} and \texttt{dmod} forms
+write a quotient and remainder directly to their destination registers. The
+divisor must be nonzero. For these small values, the mathematical results fit;
+later overflow questions do not obscure this first arithmetic trace.
+
+The corresponding \texttt{dadd} and \texttt{dsub} forms signal signed overflow
+instead of silently keeping a wrapped result. The \texttt{u} on
+\texttt{daddu} and \texttt{dsubu} removes that exception; it does not make
+23 or 5 unsigned. For signed division, a quotient truncates toward zero and
+the remainder completes the relation dividend $=$ quotient $\times$ divisor
+$+$ remainder. For example, $-23$ divided by 5 gives quotient $-4$ and
+remainder $-3$.
+
+The final line adds the signed immediate $-3$ to \texttt{\$t0}. An
+\emph{immediate} is a constant written in the instruction. It avoids loading
+3 into a separate source register. The immediate field is limited to a signed
+16-bit value; use a register operation for a larger second operand.
+
+\MARSInstructionSyntax{daddiu destination, source, immediate}{Add a small
+signed constant to a 64-bit register value and write a destination.}
+
+\begin{MARSWorkedExample}{Trace six results without losing the inputs}
+The complete program below establishes both inputs before any calculation and
+stops at \texttt{inspect}. Its source is also
+\texttt{code/labs/integer-arithmetic.asm}.
+
+\MARSCodeLabel{A complete ordinary-arithmetic program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 23
+    li $t1, 5
+    daddu $t2, $t0, $t1
+    dsubu $t3, $t0, $t1
+    dmul $t4, $t0, $t1
+    ddiv $t5, $t0, $t1
+    dmod $t6, $t0, $t1
+    daddiu $t7, $t0, -3
+inspect:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At \texttt{inspect}, the results are 28, 18, 115, 4, 3, and 20 in
+\texttt{\$t2} through \texttt{\$t7}. Check the relation
+$23=4\times5+3$: quotient and remainder describe the original dividend
+together. The input registers still hold 23 and 5. As with Chapter 1's silent
+program, use Debug to see these values; a normal Run prints nothing.
+\end{MARSWorkedExample}
+
+\begin{MARSExercise}{Change one operand, then construct}
+Predict all six results if \texttt{\$t1} begins with 4. Change that one
+constant and inspect the registers. Then make a new short program that starts
+with $x=18$ and $y=7$, computes their sum, difference and remainder in three
+different destinations, and ends normally. Do not copy the finished listing;
+use the operand roles and runnable harness you have learned.
+\end{MARSExercise}
+
+\section{Why instruction width matters}
+
+The first chapter used \texttt{addu} and \texttt{addiu}. These instructions compute
+32-bit word results, then sign-extend those results into the 64-bit destination.
+The \texttt{u} means that signed overflow does not raise an arithmetic exception.
+It does not request zero extension.
+Their sources must themselves be sign-extended 32-bit values. The small inputs
+in Chapter~\ref{revision:first-program} and the source below satisfy that rule.
+
+\MARSArchitectureNote{The \texttt{u} in \texttt{addu} and \texttt{addiu}
+means no signed-overflow exception. These word operations still sign-extend
+their 32-bit results in a 64-bit register.}
+
+Consider the following short experiment. Stop before the exit service and inspect
+both result registers in hexadecimal and signed 64-bit decimal.
+
+\par\noindent\begin{minipage}{\linewidth}
+  \MARSCodeLabel{Crossing the signed word boundary}
+  \begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 0x7fffffff
+    addiu $t1, $t0, 1
+    daddiu $t2, $t0, 1
+inspect:
+    li $v0, 10
+    syscall
+\end{minted}
+\end{minipage}\par
+
+The initial value is $2^{31}-1=2147483647$. Adding one mathematically gives
+2147483648. The word result of \texttt{addiu} has bit pattern
+\texttt{0x80000000}. Sign extension writes \texttt{0xFFFFFFFF80000000} into
+\texttt{\$t1}; its signed 64-bit interpretation is $-2147483648$.
+\texttt{daddiu} performs a 64-bit addition instead. It writes
+\texttt{0x0000000080000000} into \texttt{\$t2}, whose signed value is 2147483648.
+Both instructions receive the same source and immediate. Their arithmetic widths
+explain the different destinations.
+
+The immediate in both instructions is a signed 16-bit constant extended to the
+operation's width. The \texttt{u} does not make that immediate unsigned either.
+The constant one is representable, so this detail does not change our example.
+When selecting an instruction, identify its operand rules and result width;
+register width alone is insufficient.
+
+\section{A byte-inspector application}
+
+Now we can use width and interpretation in a program with an observable result.
+The byte inspector accepts a decimal integer from 0 through 255 and prints two
+interpretations of its low eight bits: an unsigned value and a signed value.
+Input 128 will produce 128 and $-128$. Its purpose is to make a change of
+interpretation visible, not to teach arithmetic through a console interface.
+
+\Needspace{10\baselineskip}
+\subsection*{Run the complete inspector}
 
 The console interface is the one used in Chapter~\ref{revision:first-program}:
 service 5 reads a decimal integer into \texttt{\$v0}, service 4 prints a string,
@@ -235,67 +399,12 @@ Inputs below 128 cannot distinguish these programs because their sign bit is zer
 Input 128 can. A useful test exercises the property on which two implementations
 differ; a successful run with zero alone provides little evidence about sign extension.
 
-\section{Why instruction width matters}
-
-The first chapter used \texttt{addu} and \texttt{addiu}. These instructions compute
-32-bit word results, then sign-extend those results into the 64-bit destination.
-The \texttt{u} means that signed overflow does not raise an arithmetic exception.
-It does not request zero extension.
-Their sources must themselves be sign-extended 32-bit values. The small inputs
-in Chapter~\ref{revision:first-program} and the source below satisfy that rule.
-
-Consider the following short experiment. Stop before the exit service and inspect
-both result registers in hexadecimal and signed 64-bit decimal.
-
-\par\noindent\begin{minipage}{\linewidth}
-  \MARSCodeLabel{Crossing the signed word boundary}
-  \begin{minted}{mars-idea}
-.text
-.globl main
-main:
-    li $t0, 0x7fffffff
-    addiu $t1, $t0, 1
-    daddiu $t2, $t0, 1
-inspect:
-    li $v0, 10
-    syscall
-\end{minted}
-\end{minipage}\par
-
-The initial value is $2^{31}-1=2147483647$. Adding one mathematically gives
-2147483648. The word result of \texttt{addiu} has bit pattern
-\texttt{0x80000000}. Sign extension writes \texttt{0xFFFFFFFF80000000} into
-\texttt{\$t1}; its signed 64-bit interpretation is $-2147483648$.
-\texttt{daddiu} performs a 64-bit addition instead. It writes
-\texttt{0x0000000080000000} into \texttt{\$t2}, whose signed value is 2147483648.
-Both instructions receive the same source and immediate. Their arithmetic widths
-explain the different destinations.
-
-The immediate in both instructions is a signed 16-bit constant extended to the
-operation's width. The \texttt{u} does not make that immediate unsigned either.
-The constant one is representable, so this detail does not change our example.
-When selecting an instruction, identify its operand rules and result width;
-register width alone is insufficient.
-
 \section{Writing and explaining a variation}
 
-The student starters \texttt{independent/plus-one.asm} and
-\texttt{independent/wrapped-byte.asm} supply strings and an entry point.
-The lab specifies their output interfaces and public checks.
-
-Extend the byte inspector to print the unsigned value plus one on a third line.
-Keep that sum as an ordinary register value: for input 255 it should print 256.
-Choose where the sum must survive while strings and other numbers are printed.
-Test 0, 127, 128 and 255, and explain which instruction supplies each output argument.
-
-Then change the third result to retain only the low eight bits of that sum.
-For input 255 the new result should be zero. This is \emph{wrapping} to eight bits:
-results repeat every 256 values. Identify the instruction that discards the extra
-bit. Distinguish this deliberate narrowing from the sign extension that made the
-signed output negative.
-
-Finally, explain why printing a value with service 1 is an insufficient test of
-all 64 register bits. That service consumes a signed 32-bit integer. The debugger's
-full-width view is needed for the preceding word-boundary experiment. The next
-chapter will move byte values between registers and memory, where selecting the
-right load width and extension becomes part of every access.
+The companion lab supplies \texttt{independent/plus-one.asm} and
+\texttt{independent/wrapped-byte.asm}, each with strings and an entry point.
+In the first, add one without narrowing: input 255 should produce 256. In the
+second, retain only the low eight bits: the same input should produce zero.
+This deliberate \emph{wrap} differs from sign extension, which preserves a
+signed value when widened. Choose where each result survives during output,
+test 0, 127, 128 and 255, and follow the lab's exact output contract.

@@ -8,11 +8,13 @@ Memory provides that storage. To use it correctly, we must distinguish a locatio
 from the contents of that location, and specify how many bytes an instruction
 reads or writes.
 
-We will first change an ordinary stored number. Then our complete program will
-write one RGB color into memory, replace its blue component, and read the result
-back. MARS's Bitmap Display can show the color, but the memory bytes will be our
-precise evidence. We will also keep a recognizable value beside the pixel and
-check that changing one byte does not damage its neighbor.
+We will first change an ordinary stored number and compare a register's old
+copy with the current memory value. Then we will read and write individual bytes
+without using a display. Once those operations are familiar, a color program
+applies them and uses Bitmap Display as a second observation.
+You should be able to find an effective address, identify every byte a load or
+store touches, and explain why an old register copy does not change after a
+later store.
 
 \section{A location has an address}
 
@@ -38,41 +40,91 @@ determines whether to use it as a location or as an arithmetic operand.
 
 \section{Change an ordinary word first}
 
-Use that declaration for a small trace. The following source fragments describe
-three operations, not a complete program: \texttt{la \$t0, sample} obtains the address;
-\texttt{sw \$t1, 0(\$t0)} writes the low 32 bits of \texttt{\$t1} there; and
-\texttt{lw \$t2, 0(\$t0)} reads the stored word into \texttt{\$t2}.
-Assume \texttt{\$t1} already contains 9. The store changes the four bytes
-named by \texttt{sample} from the representation of 7 to that of 9. It does not
-change \texttt{\$t0} or \texttt{\$t1}. The load then puts 9 in \texttt{\$t2}
-without changing those bytes again.
+The first runnable memory example uses two ordinary variables, not a display.
+Its high-level shape is \texttt{old = sample; sample = 9; current = sample;}.
+The program also reads \texttt{next}, a neighboring word initially holding 20.
+We expect \texttt{old}=7, \texttt{sample}=9, \texttt{current}=9, and
+\texttt{next}=20. The register names below make each copy explicit.
 
-\begin{center}
-  \begin{tabular}{lll}
-    \toprule
-    Execution boundary & Word at \texttt{sample} & \texttt{\$t2} \\
-    \midrule
-    Before the store   & 7 & Not yet read \\
-    After the store    & 9 & Not yet read \\
-    After the load     & 9 & 9 \\
-    \bottomrule
-  \end{tabular}
-\end{center}
+\noindent\begin{minipage}[t]{0.46\linewidth}
+\MARSCodeLabel{High-level state changes}
+\begin{minted}{java}
+int old = sample;
+sample = 9;
+int current = sample;
+int neighbor = next;
+\end{minted}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.50\linewidth}
+\MARSCodeLabel{Assembly transfers}
+\begin{minted}{mars-idea}
+    la $t0, sample
+    lw $t1, 0($t0)
+    li $t2, 9
+    sw $t2, 0($t0)
+    lw $t3, 0($t0)
+    lw $t4, 4($t0)
+\end{minted}
+\end{minipage}
 
-The high-level statement \texttt{sample = 9} hides the location calculation and
-store; \texttt{copy = sample} hides the later load. The assembly operations make
-both transfers visible. Predict what happens if the load comes \emph{before}
-the store: \texttt{\$t2} keeps 7 even after memory later holds 9. A register
-copy does not track subsequent writes to its source location. The color program
-will use the same rule with more interesting bytes.
+These are the transfer steps, not a standalone program. The declaration and
+normal exit in the complete listing below make them runnable. The mapping is
+\texttt{old} to \texttt{\$t1}, \texttt{current} to \texttt{\$t3}, and
+\texttt{neighbor} to \texttt{\$t4}; \texttt{\$t0} holds the address used to
+reach both memory objects.
+
+\MARSCodeLabel{A complete scalar load-and-store program}
+\begin{minted}{mars-idea}
+.data
+sample: .word 7
+next:   .word 20
+
+.text
+.globl main
+main:
+    la $t0, sample
+    lw $t1, 0($t0)
+    li $t2, 9
+    sw $t2, 0($t0)
+    lw $t3, 0($t0)
+    lw $t4, 4($t0)
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+The source is \texttt{code/labs/memory-word.asm}. The address in
+\texttt{\$t0} points to \texttt{sample}; it is not the stored 7. The first
+\texttt{lw} copies 7 to \texttt{\$t1}. The \texttt{sw} writes 9 into
+\texttt{sample}; it does not update that earlier register copy. The second
+\texttt{lw} obtains the current 9 in \texttt{\$t3}. The final load uses an
+offset of four bytes to reach \texttt{next}, leaving 20 in \texttt{\$t4}.
+
+\input{includes/figures/memory/scalar-store}
+
+\begin{MARSWorkedExample}{Trace an old copy and a new value}
+At \texttt{observe}, inspect \texttt{\$t1}, \texttt{\$t3}, and memory at
+\texttt{sample}. They hold 7, 9, and 9 respectively. The distinction is when
+each copy was read. A load copies a value at one execution step; it does not
+link the destination register to future memory changes.
+\end{MARSWorkedExample}
+
+\begin{MARSExercise}{Change the order}
+Before running, predict \texttt{\$t1} and \texttt{\$t3} if you move the first
+load to just after the store. Which register, if any, can still tell you that
+\texttt{sample} once held 7? Test the edit in a copy of the source.
+\end{MARSExercise}
 
 \section{Moving a word between registers and memory}
 
-The complete example will put a color value in \texttt{\$t1} and its destination
-address in \texttt{\$t0}. The instruction \texttt{sw \$t1, 0(\$t0)} stores the low 32 bits
-of \texttt{\$t1} into four bytes beginning at that address. The letters
+In the scalar program, \texttt{\$t0} holds an address and \texttt{\$t2}
+holds the number 9. The instruction \texttt{sw \$t2, 0(\$t0)} stores the low
+32 bits of \texttt{\$t2} into four bytes beginning at that address. The letters
 \texttt{sw} abbreviate ``store word.'' The source register is the first operand.
 Neither source register is erased or advanced by the store.
+
+\MARSInstructionSyntax{sw source, offset(base)}{Store the source's low four
+bytes at the address obtained by adding the byte offset to the base register.}
 
 The operand \texttt{0(\$t0)} combines a constant byte offset with a base register.
 The instruction adds zero to the address in \texttt{\$t0} to obtain the first
@@ -80,25 +132,80 @@ address it will access, called the \emph{effective address}. An operand of
 \texttt{4(\$t0)} refers four bytes farther on. The offset counts bytes; it is not
 multiplied by four because the instruction stores a word.
 
-To read the stored value, \texttt{lw \$t2, 0(\$t0)} loads the four-byte word
-into \texttt{\$t2}, sign-extending it to the 64-bit register width. Here the first
+To read the stored value, \texttt{lw \$t3, 0(\$t0)} loads the four-byte word
+into \texttt{\$t3}, sign-extending it to the 64-bit register width. Here the first
 operand is a destination. The load does not change memory or the base register.
 The distinction between load and store is essential: a line that names a register
 and an address might change either one, depending on its mnemonic.
 
-Our color has its top word bit clear, so sign extension fills the upper register
-bits with zeros. A word such as \texttt{0xFFFFFFFF} would instead load with
+\MARSInstructionSyntax{lw destination, offset(base)}{Read four bytes from the
+computed address, sign-extend the word, and replace the destination register.}
+
+Our small scalar values have their top word bit clear, so sign extension fills
+the upper register bits with zeros. A word such as \texttt{0xFFFFFFFF} would instead load with
 \texttt{lw} as \texttt{0xFFFFFFFFFFFFFFFF}, or signed $-1$. The extension rules
 from Chapter~\ref{revision:integer-representation} apply when a value comes from
 memory as well as when it comes from another register.
 
-\section{Four bytes make one color word}
+\MARSCommonMistake{\texttt{la \$t0, sample} obtains an address. It does not
+load the word stored at \texttt{sample}. Use \texttt{lw} when you need the
+contents.}
 
-For the complete program below, select MARS's Default memory layout. Its first
-static data word is at \texttt{0x10010000}. Keeping \texttt{pixel} first lets the
-display header and the label refer to the same location. In ordinary code, using
-the label avoids depending on that numerical address. Here, the display interface
-also needs a known base, so the data order is part of the example's contract.
+\section{Read and change individual bytes}
+
+The same address model works for smaller objects. A byte load touches one
+address rather than four. \texttt{lbu} treats the byte as unsigned and fills
+the upper register bits with zeros; \texttt{lb} treats it as signed and extends
+its top bit. The program below begins with a byte whose pattern is
+\texttt{0x80}. The declaration writes it as $-128$ because \texttt{.byte}
+accepts a signed value in this assembler. The bits in memory are the same.
+
+\MARSCodeLabel{A complete byte load-and-store program}
+\begin{minted}{mars-idea}
+.data
+first:  .byte -128
+second: .byte 18
+
+.text
+.globl main
+main:
+    la $t0, first
+    lbu $t1, 0($t0)
+    lb $t2, 0($t0)
+    li $t3, 0x7f
+    sb $t3, 0($t0)
+    lbu $t4, 0($t0)
+    lbu $t5, 1($t0)
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At \texttt{observe} in \texttt{code/labs/memory-byte.asm},
+\texttt{\$t1}=128 and \texttt{\$t2}=$-128$: the two loads read the same
+initial byte with different extension rules. The store writes only the low
+eight bits of \texttt{\$t3}, changing \texttt{first} to \texttt{0x7F}.
+The later load gives \texttt{\$t4}=127. The second byte is still 18, so
+\texttt{\$t5}=18. Earlier register copies do not update when the store runs.
+
+\begin{MARSExercise}{Predict which byte changes}
+Change the \texttt{sb} offset to 1 in a working copy. Predict the two bytes in
+memory and the later values in \texttt{\$t4} and \texttt{\$t5} before
+running. Explain why a one-byte offset reaches \texttt{second}, although a
+word occupies four bytes.
+\end{MARSExercise}
+
+\section{Apply memory operations to one color word}
+
+The pixel program now gives the same loads and stores a visible purpose. It
+stores a four-byte word, reads individual component bytes, changes one byte,
+and checks a neighboring word. The operation rules are those you just used;
+the new part is how this display interprets the stored number as a color.
+
+Select MARS's Default memory layout. Bitmap Display starts at
+\texttt{0x10010000}, the beginning of static data. Put \texttt{pixel} first
+so the display and its label refer to the same word. The instructions use the
+label, so they do not need a hard-coded address.
 
 The MARS display interprets the low 24 bits of a word as red, green and blue
 components in the form \texttt{0x00RRGGBB}. Each component occupies eight bits and
@@ -153,7 +260,7 @@ byte, giving $-103$. The two loads leave memory unchanged. For a color component
 the unsigned interpretation is useful; the signed load is included to connect
 this observation with the preceding chapter's two interpretations of one pattern.
 
-\section{The complete program}
+\section{Use the pixel program}
 
 The header is a comment consumed by the MARS plugin. It asks Bitmap Display for
 a 64-by-64 display with 32-by-32 units, producing two logical columns and two rows.
