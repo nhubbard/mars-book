@@ -2,22 +2,146 @@
 \MARSChapterHeading{Functions and the stack}
 \label{revision:functions-and-stack}
 
-A loop gives several iterations one body of instructions. A function lets several
-parts of a program use one body and then continue at their own call sites. That
-continuation is part of the problem. A branch can reach the shared instructions,
-but the shared instructions also need to know where to return.
+A function gives a reusable calculation a name and lets each caller resume
+after its own call. Begin with an ordinary two-number addition, then observe
+what changes when that function itself calls another function. Those small
+programs establish arguments, results, return addresses and stack storage
+before the byte-reversal application. By the end, you should be able to
+write a leaf function, explain why a nested call overwrites a return address,
+preserve needed state in a frame, and check that caller values survive.
 
-We will extract a small operation from the sprite project: reverse the eight bits
-of a row byte. Then we will call that operation twice to reverse two rows. The
-second program must keep the first result while computing the second, and it must
-return to its own caller after making those calls. These requirements explain why
-some values can stay in temporary registers and others need a saved location.
+\section{Call a small leaf function}
 
-This chapter assumes byte masks, loads, stores and compact branches from the
-preceding chapters. The reversal introduces logical shifts and bitwise OR before
-we use them to follow a call. By its end, you should be able to state a function's
-inputs and effects, trace a call and return, distinguish temporary values from
-values that must survive another call, and explain a stack frame byte by byte.
+A Java method can accept two \texttt{long} arguments and return their sum.
+In our assembly convention, the caller places arguments in \texttt{\$a0}
+and \texttt{\$a1}; the function places its result in \texttt{\$v0}.
+\texttt{balc add\_two} calls the label and records the address of the next
+instruction in \texttt{\$ra}. \texttt{jrc \$ra} returns there. A
+\emph{leaf} function makes no further calls, so it can leave that return
+address in \texttt{\$ra}.
+
+\begin{MARSComparison}{The function body}
+\MARSJavaColumn
+\begin{minted}{java}
+static long addTwo(long a, long b) {
+    return a + b;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+add_two:
+    daddu $v0, $a0, $a1
+    jrc $ra
+\end{minted}
+\end{MARSComparison}
+
+\begin{MARSComparison}{Two caller statements and their setup}
+\MARSJavaColumn
+\begin{minted}{java}
+long first = addTwo(7, 5);
+long second = addTwo(10, 2);
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $a0, 7
+    li $a1, 5
+    balc add_two
+    move $s0, $v0
+    li $a0, 10
+    li $a1, 2
+    balc add_two
+    move $s1, $v0
+\end{minted}
+\end{MARSComparison}
+
+The Java method and caller statements are excerpts from a class. The assembly
+fragments show the function body and its two call sites;
+it does not claim that Java compilers emit this sequence. The complete
+\texttt{code/labs/function-add.asm} prepares two argument pairs and retains
+both results. At \texttt{observe}, \texttt{\$s0} and \texttt{\$s1} both
+hold 12. The calls reached the same function, but each returned to the
+instruction immediately after its own call. Step into each call and inspect
+\texttt{\$ra} to see that difference. The function does not allocate memory,
+print, or alter its inputs.
+
+\begin{MARSExercise}{Change a caller, not the function}
+Predict the two results if the second call receives 10 and 3. Change only
+that call's argument setup. Inspect the first result after the second return:
+which register kept it while \texttt{\$v0} was reused? Write a separate
+function that subtracts its second argument and call it from two places.
+\end{MARSExercise}
+
+\section{Preserve a return address across nested calls}
+
+A function that calls another function becomes a caller too. Each \texttt{balc}
+replaces \texttt{\$ra}. Consider \texttt{twice\_sum}: it calls
+\texttt{add\_two} for $a+b$, then calls it again for that sum plus itself.
+For inputs 4 and 6, it should return 20. If it retained its incoming return
+address only in \texttt{\$ra}, the inner call would replace it. The final
+return would jump to an inner continuation instead of back to \texttt{main}.
+
+The stack is ordinary memory addressed through \texttt{\$sp}. The routine
+first subtracts 16 to reserve a frame, then stores its incoming
+\texttt{\$ra} at offset 8. Subtraction reserves addresses; the \texttt{sd}
+actually writes the saved value. After both inner calls, \texttt{ld}
+restores it and addition releases the frame. A released frame's bytes are
+not automatically erased. This course keeps the stack pointer 16-byte
+aligned at call boundaries; the main program first aligns MARS's initial
+pointer for that convention.
+
+\MARSCodeLabel{A complete nested-call program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    dli $t0, -16
+    and $sp, $sp, $t0
+    li $a0, 4
+    li $a1, 6
+    balc twice_sum
+observe:
+    move $s0, $v0
+    li $v0, 10
+    syscall
+\end{minted}
+
+The entry code prepares the call and retains its result. Append both functions
+below in the same file; \texttt{twice\_sum} owns the small frame that keeps
+its caller's return address safe during two inner calls.
+
+\Needspace{21\baselineskip}
+\MARSCodeLabel{The nested caller and its leaf helper}
+\begin{minted}{mars-idea}
+twice_sum:
+    daddiu $sp, $sp, -16
+    sd $ra, 8($sp)
+    balc add_two
+    move $a0, $v0
+    move $a1, $v0
+    balc add_two
+    ld $ra, 8($sp)
+    daddiu $sp, $sp, 16
+    jrc $ra
+
+add_two:
+    daddu $v0, $a0, $a1
+    jrc $ra
+\end{minted}
+
+\input{includes/figures/stack/nested-call}
+
+At \texttt{observe}, \texttt{\$s0}=20 and \texttt{\$sp} is back at
+its aligned incoming value. The two inner calls both use \texttt{\$v0}
+as a result; only the incoming return address needs a memory slot here.
+A more general routine may also need to save caller-visible values or
+long-lived temporaries. The convention below identifies which ones.
+
+\begin{MARSExercise}{Find the lost continuation}
+In a working copy, omit the \texttt{sd} and \texttt{ld} of \texttt{\$ra}
+and trace the address held in that register after each call. Identify the
+first return that cannot reach its intended caller. Restore both operations
+and check the stack pointer at entry and return.
+\end{MARSExercise}
 
 \section{Give a function a contract}
 
@@ -28,7 +152,7 @@ for those jobs. For these examples, arguments arrive in \texttt{\$a0} through
 \texttt{\$v1}. The names help us follow that agreement; they do not prevent an
 instruction from writing a different register.
 
-Our first function, \texttt{reverse\_byte}, uses the low eight bits of
+The next function, \texttt{reverse\_byte}, uses the low eight bits of
 \texttt{\$a0}. It returns their reversal as an integer from zero through 255 in
 \texttt{\$v0}. Upper input bits do not affect the result. It performs no console
 or device I/O and writes no memory. For example, input \texttt{0x16} has low-byte
@@ -354,3 +478,52 @@ Keep the same preservation convention. Plan the value that must survive the call
 write the routine, then test all 256 byte inputs. The lab provides a caller and
 public checks. The checks compare behavior and preservation; they do not require
 your temporary registers or stack offsets to match this chapter.
+
+\section{A function can call itself}
+
+Recursion is a nested call in which the next call enters the same function.
+For a nonnegative $n$, define \texttt{sumTo(n)} as the sum from 1 through
+$n$. The base case $n=0$ returns zero. Otherwise the function remembers
+$n$, obtains \texttt{sumTo(n-1)}, and adds the remembered value. This is an
+ordinary finite calculation only when the input reaches the base case;
+the worked program admits $0\leq n\leq3$ so its small stack trace is easy
+to inspect.
+
+\begin{MARSComparison}{Base case and recursive step}
+\MARSJavaColumn
+\begin{minted}{java}
+static long sumTo(long n) {
+    if (n == 0) return 0;
+    return n + sumTo(n - 1);
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+sum_to:
+    beqzc $a0, base_case
+    nop
+    # Save n and the return address.
+    daddiu $sp, $sp, -16
+    sd $ra, 8($sp)
+    sd $a0, 0($sp)
+    daddiu $a0, $a0, -1
+    balc sum_to
+\end{minted}
+\end{MARSComparison}
+
+The right column shows the entry and recursive call, not the entire
+function. After the inner return, the routine reloads its saved $n$,
+adds it to \texttt{\$v0}, restores \texttt{\$ra}, releases its frame,
+and returns. The complete \texttt{code/labs/recursive-sum.asm} stores the
+final result in a doubleword named \texttt{result}. For input 3, the
+active calls have saved 3, 2, and 1 in three separate frames before the
+base case returns 0. Returns then compute 1, 3, and 6 in that order.
+The base case reserves no frame. Each non-base call restores exactly the
+stack pointer it received.
+
+\begin{MARSExercise}{Trace one more call}
+Predict the saved arguments and return sequence for input 2, then run the
+program and inspect \texttt{result}. Change only the input to zero: which
+store instructions inside \texttt{sum\_to} execute? Explain why omitting
+the base case would exhaust stack space rather than produce a sum.
+\end{MARSExercise}

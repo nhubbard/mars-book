@@ -29,7 +29,17 @@ def print_color(color):
 
 def _styles():
     _, appearances = manifest()
-    styles = {Token: "#000000"}
+    # Java uses Pygments' standard tokens. Reuse the print-safe colors from the
+    # IntelliJ assembly palette; assembly tokens still replay their exact export.
+    styles = {
+        Token: "#000000",
+        Token.Keyword: "#0033b3 bold",
+        Token.Keyword.Type: "#0033b3 bold",
+        Token.Name.Class: "#000080 bold",
+        Token.Literal.String: "#644db2",
+        Token.Literal.Number: "#660e7a bold",
+        Token.Comment: "#595959 italic",
+    }
     for token, appearance in appearances.items():
         styles[token] = " ".join(
             [

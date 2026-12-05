@@ -2,22 +2,191 @@
 \MARSChapterHeading{Arrays and images}
 \label{revision:arrays-and-images}
 
-A single pixel required one address and one color word. A small image requires a
-relationship between many addresses. We will draw an eight-by-eight sprite and
-its horizontal mirror beside it. The source occupies eight bytes; the displayed
-pair occupies 128 pixel words. Understanding why those sizes differ is the first
-part of writing the program.
+An array stores several equal-size elements at consecutive addresses.
+A loop can visit them without a separate label for each value. We will first
+sum and copy familiar integers, then follow a zero-terminated string and a
+small row-major grid. Only after those operations are clear will the sprite
+project combine arrays, functions and image representation. You should be
+able to calculate an element's byte address, maintain a bounded traversal,
+change one element without changing its neighbor, and explain a row stride.
 
-The byte-reversal function from Chapter~\ref{revision:functions-and-stack} already
-performs the transformation needed for one mirrored row. We will reuse it and
-write a second function that expands a row byte into eight pixel words. The main
-routine will coordinate those functions while moving through the source and
-destination arrays.
+\section{Locate an ordinary array element}
 
-You should be able to derive an element's address from its size and index, explain
-the difference between a column step and a row step, state a row renderer's memory
-contract, and check that a complete image stays inside its allocation. The final
-exercise changes row order without changing the meaning of a bit within a row.
+For four words \texttt{3, 5, 7, 9}, an array base names the first byte of
+3. Each word occupies four bytes, so element $i$ begins at
+$\textit{base}+4i$. The subscript $i$ counts elements; the offset counts
+bytes. A Java \texttt{int[]} offers subscripts and bounds checks. Assembly
+must calculate a valid address and choose the correct load or store width.
+
+\input{includes/figures/arrays/word-array}
+
+\begin{MARSExercise}{Find a neighboring element}
+If the base is \texttt{0x10010000}, write the address of element 2 and the
+four addresses its \texttt{lw} touches. Predict the first address beyond this
+four-element array. Explain why adding 1 to a word pointer reaches the next
+byte rather than the next element.
+\end{MARSExercise}
+
+\section{Sum with a bounded traversal}
+
+This example keeps a pointer to the next word and a count of words remaining.
+It starts with count four, loads one word, adds it to the sum, advances the
+pointer four bytes and decreases the count. At the zero test it exits before
+another load. The Java and assembly listings describe equivalent sums for
+these four values; they do not prescribe Java's storage layout.
+
+\begin{MARSComparison}{Sum four signed integers}
+\MARSJavaColumn
+\begin{minted}{java}
+int[] values = {3, 5, 7, 9};
+long sum = 0;
+for (int i = 0; i < 4; i++) {
+    sum += values[i];
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    la $t0, values
+    li $t1, 4
+    move $t2, $zero
+loop:
+    beqzc $t1, done
+    nop
+    lw $t3, 0($t0)
+    daddu $t2, $t2, $t3
+    daddiu $t0, $t0, 4
+    addiu $t1, $t1, -1
+    bc loop
+done:
+\end{minted}
+\end{MARSComparison}
+
+The right column is a fragment. \texttt{code/labs/array-sum.asm} supplies
+static data, an entry and a normal exit. At \texttt{done}, the sum is 24,
+the pointer is one word past the array, and no fifth load has occurred.
+That one-past address is a boundary for comparison, not a valid element to
+read. At the start of each iteration, the count states how many elements
+remain and the pointer names the next one.
+
+Index-based traversal instead keeps $i$ and computes $\textit{base}+4i$ for
+each access. Pointer traversal advances an address directly. Both need the
+same bounds: $0\leq i<4$ here. The address calculation uses full-width
+pointer arithmetic; the small count can use a word operation.
+
+\section{Copy and search ordinary values}
+
+A copy needs two addresses: one for the next source word and one for the next
+destination word. Load from the first and store to the second, then advance
+both by four. The two arrays occupy separate storage; changing one copy
+afterward does not update the other. In Java, the array creation supplies
+space; in this assembly source \texttt{copy: .space 16} reserves it.
+
+\begin{MARSComparison}{Copy four words}
+\MARSJavaColumn
+\begin{minted}{java}
+int[] copy = new int[4];
+for (int i = 0; i < 4; i++) {
+    copy[i] = values[i];
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    la $t0, values
+    la $t1, copy
+    li $t2, 4
+copy_loop:
+    beqzc $t2, search_setup
+    nop
+    lw $t3, 0($t0)
+    sw $t3, 0($t1)
+    daddiu $t0, $t0, 4
+    daddiu $t1, $t1, 4
+    addiu $t2, $t2, -1
+    bc copy_loop
+\end{minted}
+\end{MARSComparison}
+
+After four iterations, both pointers are one word past their arrays and the
+count is zero. The branch prevents a fifth load or store. The four words at
+\texttt{copy} are 3, 5, 7, 9. A search can then scan \texttt{values},
+keeping a separate index. Initialize the result to $-1$ for ``not found'';
+replace it only on a match. The \texttt{bnec} path skips the assignment
+when the loaded word differs from 7.
+
+\begin{MARSComparison}{Find the first matching index}
+\MARSJavaColumn
+\begin{minted}{java}
+int found = -1;
+for (int i = 0; i < 4; i++) {
+    if (values[i] == 7) {
+        found = i;
+        break;
+    }
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+search_loop:
+    beqzc $t2, done
+    nop
+    lw $t3, 0($t0)
+    bnec $t3, $t6, search_next
+    nop
+    move $t5, $t4
+    bc done
+search_next:
+    daddiu $t0, $t0, 4
+    addiu $t4, $t4, 1
+    addiu $t2, $t2, -1
+    bc search_loop
+\end{minted}
+\end{MARSComparison}
+
+The right column starts after setup has reset the source pointer and count,
+set index \texttt{\$t4} to zero, result \texttt{\$t5} to $-1$, and target
+\texttt{\$t6} to 7. The complete
+\texttt{code/labs/array-copy-search.asm} includes that setup and a normal
+exit. It leaves index 2 in \texttt{\$t5}; changing the target to a missing
+value leaves $-1$. Java checks the subscript against its array bounds.
+This assembly loop instead relies on its own count and valid base address.
+The fragments show equivalent results, not Java's implementation strategy.
+
+\begin{MARSExercise}{Copy, search, and debug}
+Declare five source words \texttt{4, -2, 7, 7, 1} and five destination words.
+Write a complete program that copies them, then changes only destination
+element 1 to 12. Inspect all ten words. Search the source for the first
+negative value and leave its index in a register, or leave $-1$ if absent.
+Test both outcomes with different source data. In a faulty copy,
+advance the destination pointer by one byte and identify the first store
+that touches the wrong span.
+\end{MARSExercise}
+
+\section{Strings and rows are arrays too}
+
+An \texttt{.asciiz} declaration stores character bytes followed by a zero
+byte. A byte traversal can count until it reads that terminator, but it must
+know that the accessible object is long enough to contain one. For
+\texttt{"MARS"}, successive \texttt{lbu} operations encounter four
+nonzero character bytes and then zero. The byte pointer advances by one,
+not four. The complete \texttt{code/labs/string-length.asm} leaves length
+4 in a register. Java's \texttt{String.length()} counts UTF-16 code units;
+this assembly example counts bytes in a simple ASCII string, so the two are
+not generally identical for arbitrary text.
+
+A two-dimensional array stored row by row is \emph{row-major}. For a grid
+with three columns of four-byte integers, element $(r,c)$ begins at
+$\textit{base}+4(3r+c)$. Moving to the next column adds four bytes;
+moving to the same column in the next row adds twelve. A nested loop must
+reset the column count at each new row. Later image code uses the same
+address reasoning with a larger row stride and different source and
+output representations.
+
+\begin{MARSExercise}{Calculate a row address}
+For a two-row, three-column word grid beginning at \texttt{0x10010000},
+find the byte addresses of $(0,2)$ and $(1,1)$. Then describe the two loop
+counters needed to visit all six elements once in row-major order. Mark the
+first address outside the allocation.
+\end{MARSExercise}
 
 \section{Distinguish the two representations}
 
@@ -145,6 +314,7 @@ to the left or right image. Those are the caller's responsibilities. Passing an
 address near the end of an allocation does not grant permission to write another
 32 bytes there.
 
+\Needspace{27\baselineskip}
 \MARSCodeLabel{Expand a row byte into eight explicit pixel stores}
 \begin{minted}{mars-idea}
 draw_row:
@@ -275,9 +445,8 @@ is not a good test of whether reversal actually happened.
 
 A correct final picture is one observation. Also check the source, reversed
 bytes, guards and access bounds. A store that damages a guard and later repairs
-it can evade a final-value guard check. The worked-program qualification observes
-actual accesses in the relevant regions; the public assignment states which
-final values it checks.
+it can evade a final-value guard check. Follow the actual accesses when
+investigating a possible out-of-bounds write.
 
 For an independent variation, draw the source rows in reverse vertical order into
 the right-hand half of the frame. Preserve the left half exactly as it was. The

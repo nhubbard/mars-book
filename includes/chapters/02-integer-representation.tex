@@ -41,6 +41,13 @@ them the integers 0 through 255. The largest pattern, \texttt{11111111}, represe
 $128+64+32+16+8+4+2+1=255$. There is no ninth position available to store 256.
 Width therefore limits the values a representation can hold.
 
+To construct rather than decode a pattern, begin with the largest place value
+that fits. For 150, choose 128, leaving 22; choose 16, leaving 6; then choose
+4 and 2. Put ones in positions 7, 4, 2 and 1 and zeros elsewhere. The result is
+\texttt{10010110}. Working backward by adding the selected weights checks it.
+
+\input{includes/figures/representation/bit-places}
+
 \begin{MARSExercise}{Build a value from bits}
 Write 13 as an eight-bit binary pattern. Mark the positions that contribute to
 the sum, then change only bit 3. Predict the new unsigned value before checking
@@ -64,6 +71,15 @@ Those groups represent 9 and 6, so the byte is \texttt{0x96}. Its decimal value 
 $9\times16+6=150$. The notation changes; the underlying bits do not.
 \texttt{0x80}, \texttt{10000000} in binary, and 128 in decimal all describe the
 same unsigned byte value.
+
+To construct hexadecimal from decimal 150, divide by 16: the quotient is 9
+and the remainder is 6, so the digits are \texttt{96}. For a larger integer,
+divide the quotient again until it reaches zero, then read remainders from last
+to first. To construct binary from hexadecimal, replace each hexadecimal digit
+with its four-bit pattern. For example, \texttt{0x2D} becomes
+\texttt{0010 1101}, which is $32+8+4+1=45$.
+
+\input{includes/figures/representation/hex-digits}
 
 Two hexadecimal digits describe eight bits. Sixteen hexadecimal digits describe
 64 bits. Leading zeros let the debugger show the full register width:
@@ -105,6 +121,34 @@ This gives the signed range $-128$ through 127.
 The top bit is not a separate minus sign attached to a positive magnitude.
 For example, \texttt{10000001} is $-128+1=-127$, rather than $-1$.
 The all-one pattern represents $-1$ because $-128+127=-1$.
+
+Two's complement makes one addition circuit useful for positive and negative
+values. In four bits, \texttt{0111} is the largest signed positive value, 7.
+Adding one gives \texttt{1000}, the smallest signed value, $-8$; the carry
+beyond four bits is discarded. Adding one to \texttt{1111} ($-1$) gives
+\texttt{0000}. A separate sign-and-magnitude encoding would need special rules
+for arithmetic and would have two encodings of zero. Here zero has only
+\texttt{0000}. This wraparound explains why the top bit is part of the number,
+not a detachable sign.
+
+To form $-3$ in eight bits, write $+3$ as \texttt{00000011}, invert every bit
+to get \texttt{11111100}, then add one: \texttt{11111101}. Check by reading
+the unsigned pattern as 253 and subtracting 256. The signed range at width
+$w$ is $-2^{w-1}$ through $2^{w-1}-1$.
+
+Java's signed integer types have fixed widths: \texttt{byte} has 8 bits,
+\texttt{short} 16, \texttt{int} 32, and \texttt{long} 64. Java evaluates many
+expressions involving \texttt{byte} or \texttt{short} as \texttt{int}; an
+assembly instruction instead defines its own source and result widths. Java
+has no unsigned \texttt{byte} type, but masking can extract its unsigned
+eight-bit value. We will use this distinction in a runnable comparison below.
+
+\begin{MARSExercise}{Construct a negative byte}
+Represent $-5$ in eight bits by inversion and addition, then verify it by the
+negative top-bit weight. Predict what happens when you add one to the largest
+positive eight-bit pattern. Check both answers against the range above only
+after doing the bit work.
+\end{MARSExercise}
 
 A register does not carry a label saying that its contents are a signed byte.
 The instruction, service or program convention supplies that interpretation.
@@ -158,6 +202,48 @@ We now have two full-width values that preserve the two meanings of one byte.
 The masked source also satisfies \texttt{seb}'s requirement for a sign-extended
 32-bit source value: its bit 31 and all higher bits are zero.
 
+\input{includes/figures/representation/extension}
+
+The Java operations below express the same two interpretations. Casting
+\texttt{0x96} to \texttt{byte} retains its low eight bits, so \texttt{value}
+is $-106$. Widening it to \texttt{long} copies the sign; masking with
+\texttt{0xFFL} instead yields 150. Java performs integer promotion in the
+masking expression, but the final result is still a 64-bit \texttt{long}.
+
+\begin{MARSComparison}{Widen one byte in two ways}
+\MARSJavaColumn
+\begin{minted}{java}
+byte value = (byte) 0x96;
+long signed = value;
+long unsigned = value & 0xFFL;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 0x96
+    seb $t1, $t0
+    andi $t2, $t0, 0xff
+\end{minted}
+\end{MARSComparison}
+
+Before the console inspector, use this complete register-only program to
+inspect both results without learning a new service. At \texttt{observe},
+\texttt{\$t1} is $-106$ and \texttt{\$t2} is 150. Change the constant to
+\texttt{0x76}; predict both results before stepping.
+
+\Needspace{17\baselineskip}
+\MARSCodeLabel{A complete byte-conversion program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 0x96
+    seb $t1, $t0
+    andi $t2, $t0, 0xff
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
 For the preceding \texttt{0xFF} prediction, zero extension gives
 \texttt{0x00000000000000FF}; sign extension gives
 \texttt{0xFFFFFFFFFFFFFFFF}. Reading only the final two digits would conceal
@@ -170,10 +256,11 @@ Representation matters even when no bytes are being inspected. Start with two
 ordinary signed values, 23 and 5. A familiar calculation can name several
 results at once:
 
-\noindent\begin{minipage}[t]{0.47\linewidth}
-\MARSCodeLabel{High-level calculation}
+\begin{MARSComparison}{Equivalent operations}
+\MARSJavaColumn
 \begin{minted}{java}
-long x = 23, y = 5;
+long x = 23;
+long y = 5;
 long sum = x + y;
 long difference = x - y;
 long product = x * y;
@@ -181,10 +268,10 @@ long quotient = x / y;
 long remainder = x % y;
 long adjusted = x - 3;
 \end{minted}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\linewidth}
-\MARSCodeLabel{Register operations}
+\MARSAssemblyColumn
 \begin{minted}{mars-idea}
+    li $t0, 23
+    li $t1, 5
     daddu $t2, $t0, $t1
     dsubu $t3, $t0, $t1
     dmul $t4, $t0, $t1
@@ -192,7 +279,7 @@ long adjusted = x - 3;
     dmod $t6, $t0, $t1
     daddiu $t7, $t0, -3
 \end{minted}
-\end{minipage}
+\end{MARSComparison}
 
 Here \texttt{\$t0} holds \texttt{x} and \texttt{\$t1} holds \texttt{y}.
 Each result gets a different destination, so the two inputs remain available.
@@ -303,6 +390,118 @@ The constant one is representable, so this detail does not change our example.
 When selecting an instruction, identify its operand rules and result width;
 register width alone is insufficient.
 
+In four unsigned bits, \texttt{1111 + 0001} produces a five-bit mathematical
+sum, \texttt{1 0000}. A four-bit destination keeps \texttt{0000} and discards
+the carry. Signed overflow asks a different question: \texttt{0111 + 0001}
+has no carry out, yet changes signed 7 into signed $-8$. The word-boundary
+program above is the same signed problem at 32 bits. \texttt{dadd} traps on
+signed overflow; \texttt{daddu} retains the low 64 result bits. Java integer
+arithmetic also keeps a fixed-width result for addition, but Java division by
+zero raises an exception. Our division examples admit only nonzero divisors.
+
+For multiplication, \texttt{dmul} keeps the low 64 product bits; a full
+mathematical product may need more. For division, \texttt{ddiv} and
+\texttt{dmod} interpret operands as signed, while \texttt{ddivu} and
+\texttt{dmodu} interpret the same bits as unsigned. With small nonnegative
+values the results agree. Use the signed forms for signed Java \texttt{long}
+examples, and state a nonzero divisor before computing a quotient. Neither a
+register's spelling nor the \texttt{u} in \texttt{daddu} changes its stored bits.
+
+\begin{MARSExercise}{Choose a width and operation}
+Predict the word and doubleword results of adding one to
+\texttt{0x7FFFFFFF}. Then predict quotient and remainder for $-23$ divided by
+5 using signed division. Explain why \texttt{dmul} may lose information when
+both inputs are large, even though its destination is a 64-bit register.
+\end{MARSExercise}
+
+\section{Work with individual bits}
+
+Arithmetic treats a register as a number. Bitwise instructions compare or move
+its positions individually. For each pair of bits, AND gives one only when
+both are one; OR gives one when either is one; XOR gives one when they differ.
+NOT reverses each bit. The operations apply independently across all positions.
+
+\begin{center}
+  \begin{tabular}{ccccc}
+    \toprule
+    $a$ & $b$ & $a\mathbin{\&}b$ & $a\mathbin{|}b$ & $a\oplus b$ \\
+    \midrule
+    0 & 0 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 1 & 1 \\
+    1 & 0 & 0 & 1 & 1 \\
+    1 & 1 & 1 & 1 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+For two four-bit patterns, align corresponding positions before applying the
+table. With $a=\texttt{1010}$ and $b=\texttt{1100}$, AND gives
+\texttt{1000}, OR gives \texttt{1110}, and XOR gives \texttt{0110}. Java
+uses \texttt{\&}, \texttt{|}, \texttt{\textasciicircum} and \texttt{\~{}}
+for these integer operations. MIPS64 uses \texttt{and}, \texttt{or},
+\texttt{xor}, and \texttt{nor destination, source, \$zero} for NOT.
+Immediate forms such as \texttt{andi}, \texttt{ori} and \texttt{xori} place a
+small mask directly in the instruction; these logical immediates zero extend
+their 16-bit mask.
+
+A mask with only bit $k$ set has value $2^k$. To test a bit, AND with that mask
+and check whether the result is zero. OR sets it; XOR toggles it; AND with
+the mask's complement clears it. For byte \texttt{0x96} (\texttt{10010110}),
+bit 4 is set. AND with \texttt{0x10} gives \texttt{0x10}; clearing bit 4
+gives \texttt{0x86}. None of these operations changes the source if the
+destination is another register.
+
+Shifts move positions. Logical left shift inserts zeros at the right and
+discards bits that leave at the left. Logical right shift inserts zeros at the
+left. Arithmetic right shift instead copies the sign bit at the left, which
+is useful for a signed value. In Java, \texttt{<<}, \texttt{>>>} and
+\texttt{>>} are respectively left, logical right and arithmetic right.
+The register program below uses the corresponding word forms \texttt{sll},
+\texttt{srl} and \texttt{sra}. Their 32-bit results are sign extended into
+64-bit destinations. Use \texttt{dsll}, \texttt{dsrl} and \texttt{dsra}
+for full doubleword shifts. This difference matters when high bits are set.
+
+\Needspace{25\baselineskip}
+\MARSCodeLabel{A complete register-only bit experiment}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 0x96
+    andi $t1, $t0, 0x10
+    ori $t2, $t0, 0x20
+    xori $t3, $t0, 0x10
+    andi $t4, $t0, 0xef
+    sll $t5, $t0, 1
+    srl $t6, $t0, 1
+    seb $t7, $t0
+    sra $t7, $t7, 1
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At \texttt{observe}, the test result is \texttt{0x10}; setting bit 5 gives
+\texttt{0xB6}; toggling or clearing bit 4 gives \texttt{0x86}. The logical
+shifts of positive 150 give 300 and 75. Sign-extending the byte first gives
+$-106$, then an arithmetic right shift gives $-53$. Inspect the complete
+register values as well as these low-byte interpretations.
+
+To extract a field, shift its lowest position down to bit zero and mask the
+field's width. For example, bits 5 through 3 of \texttt{0x96} are
+\texttt{010}: logical-right shift by three, then AND with \texttt{0x7},
+gives 2. To combine two nonoverlapping fields, shift each into its chosen
+positions, then OR the results. Overlapping fields need an explicit rule for
+which bits may already be set.
+
+\begin{MARSExercise}{Mask, shift, and construct}
+Predict the experiment's eight register values before stepping. Then write a
+small register-only program that tests bit 2 of \texttt{0x96}, clears it,
+and extracts bits 6 through 4 into a separate destination. For each result,
+show the aligned bit patterns that justify your prediction. Finally, combine
+\texttt{0xA} and \texttt{0x5} as nonoverlapping high and low nibbles of a byte.
+\end{MARSExercise}
+
 \section{A byte-inspector application}
 
 Now we can use width and interpretation in a program with an observable result.
@@ -320,7 +519,8 @@ service 1 prints a signed 32-bit integer from \texttt{\$a0}, and service 10 exit
 Our two results lie within that printing service's range. A 64-bit register does
 not make this particular service a general 64-bit integer printer.
 
-\MARSCodeLabel{One byte, two integer interpretations}
+\Needspace{23\baselineskip}
+\MARSCodeLabel{Input and conversion stage of the byte inspector}
 \begin{minted}{mars-idea}
 .data
 prompt:   .asciiz "Enter an integer from 0 to 255: "
@@ -339,6 +539,15 @@ main:
 interpret:
     andi $t0, $v0, 0xff
     seb $t1, $t0
+\end{minted}
+
+The first stage reads and converts the low byte. Append the following reporting
+stage in the same file. The \texttt{report} label marks where the already
+computed values begin to be printed; the complete canonical source is
+\texttt{code/labs/byte-inspector.asm}.
+
+\MARSCodeLabel{Reporting stage: print both interpretations}
+\begin{minted}{mars-idea}
 report:
     la $a0, unsigned
     li $v0, 4
@@ -349,6 +558,15 @@ report:
     la $a0, newline
     li $v0, 4
     syscall
+\end{minted}
+
+The first reporting stage prints the unsigned number and its newline. Append
+the final stage to print the signed interpretation and exit. These two stages
+use the same retained \texttt{\$t0} and \texttt{\$t1} values.
+
+\Needspace{18\baselineskip}
+\MARSCodeLabel{Signed reporting and exit stage}
+\begin{minted}{mars-idea}
     la $a0, signed
     li $v0, 4
     syscall
@@ -393,18 +611,39 @@ If both output lines say 128, check two boundaries. Did \texttt{seb} write
 prints the unsigned result. Changing the debugger's display format cannot repair
 a wrong argument in the running program.
 
+\Needspace{6\baselineskip}
 For another experiment, replace \texttt{seb \$t1, \$t0} with
 \texttt{move \$t1, \$t0}. Predict which inputs will expose the change.
 Inputs below 128 cannot distinguish these programs because their sign bit is zero.
 Input 128 can. A useful test exercises the property on which two implementations
 differ; a successful run with zero alone provides little evidence about sign extension.
 
-\section{Writing and explaining a variation}
+The companion lab develops two independent variations: adding one without
+narrowing and wrapping a byte after addition. Use its exact output contract
+when implementing either application. The mask, width and extension lessons
+above let you predict why input 255 produces different results.
 
-The companion lab supplies \texttt{independent/plus-one.asm} and
-\texttt{independent/wrapped-byte.asm}, each with strings and an entry point.
-In the first, add one without narrowing: input 255 should produce 256. In the
-second, retain only the low eight bits: the same input should produce zero.
-This deliberate \emph{wrap} differs from sign extension, which preserves a
-signed value when widened. Choose where each result survives during output,
-test 0, 127, 128 and 255, and follow the lab's exact output contract.
+\section{Representation and operation reference}
+
+Use this table after you have predicted a result; it names the question to
+ask about each operation. The earlier examples show how to answer it.
+
+\begin{center}
+  \small
+  \begin{tabular}{p{0.22\linewidth}p{0.70\linewidth}}
+    \toprule
+    Form & Question or behavior \\
+    \midrule
+    Binary, hexadecimal & Which bit positions are set? One hex digit describes four bits. \\
+    Signed byte & If bit 7 is one, subtract 256 from the unsigned byte value. \\
+    \texttt{seb}, \texttt{andi} & Extend a low byte by its sign, or retain it as an unsigned value with a mask. \\
+    \texttt{daddu}, \texttt{dsubu} & Full-width addition and subtraction without a signed-overflow trap. \\
+    \texttt{dmul} & Low 64 bits of a product; a mathematical product may be wider. \\
+    \texttt{ddiv}, \texttt{dmod} & Signed quotient and remainder for a nonzero divisor. \\
+    \texttt{daddiu} & Add a signed 16-bit immediate to a doubleword. \\
+    \texttt{addiu}, \texttt{addu} & Word result, sign extended to the 64-bit register. \\
+    \texttt{and}, \texttt{or}, \texttt{xor}, \texttt{nor} & Combine corresponding bits; NOR with zero gives bitwise NOT. \\
+    \texttt{sll}, \texttt{srl}, \texttt{sra} & Word left, logical-right, and arithmetic-right shifts. \\
+    \bottomrule
+  \end{tabular}
+\end{center}

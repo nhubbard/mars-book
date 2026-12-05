@@ -38,6 +38,8 @@ the register as holding a pointer: a value our program uses to locate an object.
 An address in a register is still a bit pattern. The subsequent instruction
 determines whether to use it as a location or as an arithmetic operand.
 
+\input{includes/figures/memory/byte-addresses}
+
 \section{Change an ordinary word first}
 
 The first runnable memory example uses two ordinary variables, not a display.
@@ -46,26 +48,44 @@ The program also reads \texttt{next}, a neighboring word initially holding 20.
 We expect \texttt{old}=7, \texttt{sample}=9, \texttt{current}=9, and
 \texttt{next}=20. The register names below make each copy explicit.
 
-\noindent\begin{minipage}[t]{0.46\linewidth}
-\MARSCodeLabel{High-level state changes}
+The declarations describe starting state; they do not claim that Java local
+variables occupy particular machine addresses. Each comparison groups a Java
+state change with the assembly steps that implement it in this explicit version.
+
+\begin{MARSComparison}{Read an old value}
+\MARSJavaColumn
 \begin{minted}{java}
 int old = sample;
-sample = 9;
-int current = sample;
-int neighbor = next;
 \end{minted}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.50\linewidth}
-\MARSCodeLabel{Assembly transfers}
+\MARSAssemblyColumn
 \begin{minted}{mars-idea}
     la $t0, sample
     lw $t1, 0($t0)
+\end{minted}
+\end{MARSComparison}
+\begin{MARSComparison}{Replace the stored value}
+\MARSJavaColumn
+\begin{minted}{java}
+sample = 9;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
     li $t2, 9
     sw $t2, 0($t0)
+\end{minted}
+\end{MARSComparison}
+\begin{MARSComparison}{Read current and neighboring values}
+\MARSJavaColumn
+\begin{minted}{java}
+int current = sample;
+int neighbor = next;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
     lw $t3, 0($t0)
     lw $t4, 4($t0)
 \end{minted}
-\end{minipage}
+\end{MARSComparison}
 
 These are the transfer steps, not a standalone program. The declaration and
 normal exit in the complete listing below make them runnable. The mapping is
@@ -132,6 +152,18 @@ address it will access, called the \emph{effective address}. An operand of
 \texttt{4(\$t0)} refers four bytes farther on. The offset counts bytes; it is not
 multiplied by four because the instruction stores a word.
 
+For example, if \texttt{\$t0} contains \texttt{0x10010000}, then
+\texttt{lw \$t1, 4(\$t0)} computes
+\texttt{0x10010000 + 4 = 0x10010004} and accesses the four bytes at
+\texttt{0x10010004} through \texttt{0x10010007}. The destination is
+\texttt{\$t1}; the base stays unchanged. An offset of 1 advances only one
+byte, so a four-byte load there touches addresses 1 through 4 relative to the
+base, straddling two ordinary words. An offset of $-4$ reaches the preceding
+word. Form addresses with full-width operations such as \texttt{daddiu};
+\texttt{addiu} computes a 32-bit word result and can lose high address bits.
+
+\input{includes/figures/memory/effective-address}
+
 To read the stored value, \texttt{lw \$t3, 0(\$t0)} loads the four-byte word
 into \texttt{\$t3}, sign-extending it to the 64-bit register width. Here the first
 operand is a destination. The load does not change memory or the base register.
@@ -150,6 +182,71 @@ memory as well as when it comes from another register.
 \MARSCommonMistake{\texttt{la \$t0, sample} obtains an address. It does not
 load the word stored at \texttt{sample}. Use \texttt{lw} when you need the
 contents.}
+
+\section{Choose a storage width}
+
+The first byte named by a label is only the start of its object. A byte,
+halfword, word and doubleword occupy 1, 2, 4 and 8 consecutive bytes. The
+destination of every integer load is still a 64-bit register. The load
+instruction chooses how many memory bytes to read and how to fill the remaining
+register bits. A store chooses how many low source bits replace memory bytes;
+it does not need to write the entire register.
+
+\begin{center}
+  \small
+  \begin{tabular}{llll}
+    \toprule
+    Object & Declaration & Loads & Store \\
+    \midrule
+    Byte, 1 byte & \texttt{.byte} & \texttt{lb}, \texttt{lbu} & \texttt{sb} \\
+    Halfword, 2 bytes & \texttt{.half} & \texttt{lh}, \texttt{lhu} & \texttt{sh} \\
+    Word, 4 bytes & \texttt{.word} & \texttt{lw}, \texttt{lwu} & \texttt{sw} \\
+    Doubleword, 8 bytes & \texttt{.dword} & \texttt{ld} & \texttt{sd} \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+The plain \texttt{lb}, \texttt{lh}, and \texttt{lw} sign extend; their
+\texttt{u} load partners zero extend. \texttt{ld} already reads a complete
+doubleword. Here \texttt{.space 16} reserves sixteen bytes without assigning
+a particular initial numeric value. Initialized declarations can place several
+comma-separated elements. \texttt{.align 3} moves the next declaration to an
+eight-byte boundary, possibly leaving padding before it. Natural alignment
+makes object boundaries and array strides easier to reason about. This selected
+Release 6 MARS target supports ordinary unaligned scalar accesses; alignment
+is therefore a layout choice for these examples, not a blanket claim that
+every unaligned load traps. Release 6 permits a system to complete a
+misaligned ordinary access in hardware or through a trap-and-emulate path;
+alignment can still affect cost. An access can also be invalid because it reaches
+the wrong object or an unavailable address.
+
+\begin{MARSExercise}{Select the width}
+A byte at an address contains \texttt{0xFF} and a neighboring byte contains
+\texttt{0x42}. Predict the complete register result of \texttt{lb} and
+\texttt{lbu} from the first address. If a register contains
+\texttt{0x12345678}, identify which bytes \texttt{sb}, \texttt{sh}, and
+\texttt{sw} replace when each stores to an otherwise empty object. Explain
+why changing a store mnemonic cannot change its base register.
+\end{MARSExercise}
+
+\section{Find the byte order}
+
+Store the ordinary word \texttt{0x12345678} at address
+\texttt{0x10010000}. The register's written hexadecimal value remains
+\texttt{0x12345678} regardless of memory byte order. The selected MARS
+environment is little-endian: its lowest-addressed byte holds the least
+significant eight bits, \texttt{78}. A big-endian arrangement would put
+\texttt{12} there. Neither arrangement reverses the bits inside a byte.
+
+\input{includes/figures/memory/endian-word}
+
+\begin{MARSExercise}{Reconstruct a stored word}
+At increasing addresses, a little-endian memory view shows
+\texttt{EF CD AB 89}. Predict the word a load obtains, then predict the
+four displayed bytes after storing \texttt{0x01020304} at the same address.
+State which byte address changes when you store only \texttt{0xAA} with
+\texttt{sb} at offset 2. Check by writing a short ordinary data program.
+\end{MARSExercise}
 
 \section{Read and change individual bytes}
 
@@ -193,6 +290,24 @@ Change the \texttt{sb} offset to 1 in a working copy. Predict the two bytes in
 memory and the later values in \texttt{\$t4} and \texttt{\$t5} before
 running. Explain why a one-byte offset reaches \texttt{second}, although a
 word occupies four bytes.
+\end{MARSExercise}
+
+\section{Practice with ordinary objects}
+
+Use separate words \texttt{left: .word 11}, \texttt{right: .word 22}, and
+\texttt{copy: .word 0}. First draw their byte addresses. Then write a complete
+program that loads both neighbors, changes only \texttt{right} to 30, and
+copies the original 11 into \texttt{copy}. At a pause before exit, the three
+memory values should be 11, 30 and 11. Keep an earlier register copy of 22
+and explain why the store does not replace it. The earlier scalar program
+supplies the exit harness, but choose the loads, stores, addresses and offsets
+yourself.
+
+\begin{MARSExercise}{Diagnose the first wrong byte}
+Imagine the program meant to store a word at offset 4 but used offset 1.
+List the exact four addresses touched before inspecting a final word value.
+Then imagine it used \texttt{sb} at offset 4 instead. Which address changes,
+and which part of the intended word stays old? Repair each fault independently.
 \end{MARSExercise}
 
 \section{Apply memory operations to one color word}
@@ -268,7 +383,7 @@ The first word represents the upper-left cell. The comment is not a processor
 instruction. The final eight reserved bytes provide space for the remaining two
 cells; the second word is deliberately used as a neighboring-memory check.
 
-\MARSCodeLabel{Store a color, change its blue byte, and reload}
+\MARSCodeLabel{Declare the pixels and store the first color}
 \begin{minted}{mars-idea}
 # mars:tool bitmap width=64 height=64 unitWidth=32 unitHeight=32 base=static_data
 .data
@@ -284,6 +399,15 @@ main:
     li $t1, 0x00336699
 store_color:
     sw $t1, 0($t0)
+\end{minted}
+
+Append the observation and byte update below to the same file. The first
+stage establishes the objects and stores an initial color; this second stage
+reads it, changes one byte, and reloads both words. The complete source is
+\texttt{code/labs/memory-pixel.asm}.
+
+\MARSCodeLabel{Observe, change, and reload the color}
+\begin{minted}{mars-idea}
 inspect_initial:
     lw $t2, 0($t0)
     lbu $t3, 0($t0)
@@ -351,6 +475,7 @@ a recognizable pattern that helps reveal an out-of-bounds write. Its unchanged
 value is useful evidence for this example, although one guard cannot prove that
 an arbitrary program never writes anywhere else.
 
+\enlargethispage{3\baselineskip}
 \section{Write a related memory operation}
 
 Starting from the complete program, change the red component to \texttt{0xAA}

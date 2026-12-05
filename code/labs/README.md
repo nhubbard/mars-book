@@ -49,26 +49,33 @@ instructor checks remain separate. The skeleton intentionally does not pass.
 
 ## Integer representation
 
-`byte-inspector.asm` and `word-boundary.asm` are exact copies of the second revised
-main-book chapter’s complete listings. Their manually edited LaTeX remains the
-publication source; `tools/check_revision_integers.py` refuses a mismatch. Copy them
-to your project and use ordinary Run/Debug. A second native interactive unit has
-not yet been implemented. The written supplement supplies the manual sequence.
+`integer-arithmetic.asm` is the ordinary register calculation. The byte-inspector
+source combines the input, unsigned-reporting and signed-reporting stages shown
+in Chapter 2. `word-boundary.asm` tests a 32-bit result against a 64-bit result.
+Copy a source to your project and use ordinary Run/Debug. The written lab
+supplies the inspector's application contract.
 
 ## Addresses and memory
 
-`memory-pixel.asm` is the complete third main-book example, with the bitmap tool
-header, pixel, guard and reserved display-cell storage. Use MIPS64 Release 6 with
-the Default memory layout. `tools/check_revision_memory.py` verifies that this
-file matches the literal native listing, then checks memory, register snapshots
-and normal silent exit. The written lab supplies the manual Run/Debug sequence;
-the third revised native learning unit is not yet implemented.
+`memory-word.asm` and `memory-byte.asm` isolate ordinary loads and stores.
+`memory-pixel.asm` combines the two displayed stages of the complete pixel
+application, with the bitmap header, guard and reserved display-cell storage.
+Use MIPS64 Release 6 with the Default memory layout. The written lab supplies
+the application's observation sequence.
 
 ## Decisions and repetition
 
-`range-counter.asm` is the complete fourth main-book example. It uses MIPS64
-Release 6 compact branches, the Default memory layout and the Digital Lab source
-header. The written lab develops both branch paths and the output protocol.
-`tools/check_revision_branches.py` verifies the two-way-choice fragment and counter
-through the existing native grader; its stricter one-byte-read checks qualify the
-worked program, rather than imposing an exact implementation on student solutions.
+`compare-choice.asm` and `countdown-sum.asm` isolate ordinary decisions and a
+bounded accumulation loop. `range-counter.asm` combines the data and execution
+stages shown in Chapter 4. It uses MIPS64 Release 6 compact branches, the Default
+memory layout and the Digital Lab source header. The written lab develops the
+device output contract.
+
+## Functions and arrays
+
+`function-add.asm` calls one leaf routine from two sites.
+`function-nested.asm` and `recursive-sum.asm` make return-address and stack-frame
+behavior visible. `array-sum.asm` and `array-copy-search.asm` use bounded word
+traversals, while `string-length.asm` reads a zero-terminated byte sequence.
+These are small worked programs; the paired labs retain their independent
+project contracts.

@@ -2,16 +2,13 @@
 \MARSChapterHeading{Decisions and repetition}
 \label{revision:decisions-and-repetition}
 
-Every program so far has followed a fixed sequence from its first instruction to
-its exit. A counter needs a choice: display another value, or stop. That choice
-changes which instruction executes next. Repeating the same body with new register
-values lets a short program process a whole range of values.
-
-We will build a counter for MARS's right seven-segment display. Its data contains
-sixteen segment masks, one for each hexadecimal digit from 0 through F. Two input
-words select where to start and how many entries to display. The default inputs
-select all sixteen. An empty range selects none, and must reach the exit without
-reading a glyph or writing the display.
+A processor normally selects the instruction after the one it just executed.
+A decision changes that path; a loop returns to an earlier test with new state.
+We will first build ordinary conditionals and counters that change only
+registers. Then the seven-segment display project will use those same paths
+to send an ordered sequence of device writes. You should be able to trace a
+branch, write a bounded loop from Java, diagnose fall-through or an off-by-one
+error, and explain why a loop stops.
 
 \section{Choose the next instruction}
 
@@ -92,6 +89,218 @@ at \texttt{joined}, before exiting normally. Predict the result before each run.
 The condition tests equality with zero, so both positive and negative nonzero
 flags select nine. This pattern gives an assembly form of an ordinary two-way
 conditional: a test, two paths, and a place where execution rejoins.
+
+\section{Build conditionals before using a device}
+
+An unconditional \texttt{bc target} always changes the next instruction to
+\texttt{target}. A conditional branch reads a value first. Equality asks
+whether two bit patterns match; signed ordering asks what integers those
+patterns mean. For a two-way Java choice, both paths must join after assigning
+one result. The earlier fragment shows the join; this complete register-only
+program makes the paths runnable.
+
+\begin{MARSComparison}{Choose the larger small integer}
+\MARSJavaColumn
+\begin{minted}{java}
+long a = 3;
+long b = 5;
+long larger;
+if (a < b) {
+    larger = b;
+} else {
+    larger = a;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 3
+    li $t1, 5
+    slt $t2, $t0, $t1
+    beqzc $t2, use_a
+    nop
+    move $t3, $t1
+    bc chosen
+use_a:
+    move $t3, $t0
+chosen:
+\end{minted}
+\end{MARSComparison}
+
+The assembly lines are a fragment: the runnable source below includes its
+entry and exit. \texttt{slt} writes one when the signed first source is less
+than the second, otherwise zero. Thus \texttt{\$t2} is a condition value,
+not the larger input. \texttt{beqzc} selects the other branch when that
+condition is zero. The safe \texttt{nop} follows the conditional compact
+branch; \texttt{bc} prevents the true path from falling into the false one.
+
+\Needspace{22\baselineskip}
+\MARSCodeLabel{A complete two-way choice}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 3
+    li $t1, 5
+    slt $t2, $t0, $t1
+    beqzc $t2, use_a
+    nop
+    move $t3, $t1
+    bc chosen
+use_a:
+    move $t3, $t0
+chosen:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At \texttt{chosen}, \texttt{\$t3}=5. Swap the input constants: the branch
+now selects \texttt{use\_a}, and \texttt{\$t3} still holds 5. Equality and
+inequality can be tested directly with compact branches such as
+\texttt{beqc} and \texttt{bnec}; a zero test needs only \texttt{beqzc} or
+\texttt{bnezc}. For \texttt{a < b}, \texttt{slt} makes the signed comparison
+explicit. \texttt{sltu} interprets the same full-width bits as unsigned:
+with $a=-1$ and $b=1$, signed $a<b$ is true, while unsigned $a<b$ is false.
+Choose the interpretation before choosing the instruction.
+
+A compound Java condition such as \texttt{a > 0 \&\& b > 0} needs both tests
+true. Test \texttt{a} first and branch to the false path if it fails; test
+\texttt{b} only on the remaining path. This is short-circuit evaluation.
+For \texttt{||}, branch to the true path as soon as either test succeeds.
+Do not combine condition values with bitwise AND if evaluating the second
+condition may have a side effect or should be skipped.
+
+\begin{MARSExercise}{Trace an if/else}
+Replace the inputs with $-1$ and 1. Predict the condition and chosen value
+with \texttt{slt}, then with \texttt{sltu}. Remove \texttt{bc chosen} in a
+copy and identify the first wrong assignment. Restore it and construct a
+condition that selects seven when two register inputs are equal and nine
+otherwise.
+\end{MARSExercise}
+
+\section{Count and accumulate}
+
+A loop repeats only when some state changes before the next test. Start with
+$count=4$ and $sum=0$. Each iteration adds the current count, decrements it,
+and returns to the test. The result should be $4+3+2+1=10$.
+
+\begin{MARSComparison}{A descending while loop}
+\MARSJavaColumn
+\begin{minted}{java}
+long count = 4;
+long sum = 0;
+while (count != 0) {
+    sum += count;
+    count--;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 4
+    move $t1, $zero
+loop:
+    beqzc $t0, finished
+    nop
+    daddu $t1, $t1, $t0
+    daddiu $t0, $t0, -1
+    bc loop
+finished:
+\end{minted}
+\end{MARSComparison}
+
+The complete source adds \texttt{.text}, \texttt{main}, and a normal exit to
+this fragment; it is \texttt{code/labs/countdown-sum.asm}. At each visit to
+\texttt{loop}, the count says how many positive terms remain. A zero count
+branches before the addition. For this supplied nonnegative input, every
+body execution reduces the count, so the loop terminates.
+
+\begin{center}
+  \begin{tabular}{rrrr}
+    \toprule
+    Visit to test & Count before test & Sum before test & Next action \\
+    \midrule
+    1 & 4 & 0 & Add 4 \\
+    2 & 3 & 4 & Add 3 \\
+    3 & 2 & 7 & Add 2 \\
+    4 & 1 & 9 & Add 1 \\
+    5 & 0 & 10 & Exit \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\input{includes/figures/control/countdown-path}
+
+A count-up \texttt{for} loop initializes an index, tests it against an
+exclusive bound, performs the body, then increments it. In this small
+translation, \texttt{\$t0} is \texttt{i}, \texttt{\$t1} is \texttt{sum},
+and \texttt{\$t2} holds the Boolean result of a signed less-than test.
+The fragments can replace the loop in the complete counter harness.
+
+\begin{MARSComparison}{A count-up for loop}
+\MARSJavaColumn
+\begin{minted}{java}
+long sum = 0;
+for (long i = 0; i < 3; i++) {
+    sum += i;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    move $t1, $zero
+    move $t0, $zero
+for_test:
+    slti $t2, $t0, 3
+    beqzc $t2, for_done
+    nop
+    daddu $t1, $t1, $t0
+    daddiu $t0, $t0, 1
+    bc for_test
+for_done:
+\end{minted}
+\end{MARSComparison}
+
+A Java \texttt{do/while} performs its body before its first test, so it
+executes at least once. The corresponding assembly test comes after the
+addition and increment. For the same starting state and bound, both loops
+finish with \texttt{sum}=3, but an initial false condition would distinguish
+them.
+
+\begin{MARSComparison}{A post-test loop}
+\MARSJavaColumn
+\begin{minted}{java}
+long i = 0;
+long sum = 0;
+do {
+    sum += i;
+    i++;
+} while (i < 3);
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    move $t0, $zero
+    move $t1, $zero
+do_body:
+    daddu $t1, $t1, $t0
+    daddiu $t0, $t0, 1
+    slti $t2, $t0, 3
+    bnezc $t2, do_body
+    nop
+\end{minted}
+\end{MARSComparison}
+
+In either form, a nested loop gives each level its own counter. For a
+2-by-3 visit, initialize the outer count to two; at the start of each outer
+body, reset the inner count to three. A shared counter that is never reset
+can finish the first row and skip the second. Draw the two test boundaries
+before writing nested branches.
+
+\begin{MARSExercise}{Construct another loop}
+Write a complete register-only program that sums 1 through 5 with a count-up
+loop. Predict the index and sum at each test before running. Then change the
+bound to zero. Explain why a \texttt{while} loop performs no addition but a
+\texttt{do/while} version would perform one. In a faulty copy, omit the
+index increment and identify the first repeated state that proves the loop
+cannot terminate.
+\end{MARSExercise}
 
 \section{A device address has an interface}
 
@@ -182,7 +391,7 @@ The header connects Digital Lab Sim. The table and guard words are ordinary
 static data; the display port is separate. The input words follow the table's
 guard, so loading \texttt{first\_digit} and the next word obtains the two inputs.
 
-\MARSCodeLabel{Display a bounded range of hexadecimal glyphs}
+\MARSCodeLabel{Range counter: data and device address}
 \begin{minted}{mars-idea}
 # mars:tool digitalLab
 .eqv RIGHT_DISPLAY 0x00000000ffff0010
@@ -195,6 +404,14 @@ first_digit:  .word 0
 digit_count:  .word 16
 inputs_guard: .word 0x2468ace0
 
+\end{minted}
+
+These declarations supply the table, its input range and recognizable guards.
+Append the execution stage below in the same file. The complete canonical
+source is \texttt{code/labs/range-counter.asm}.
+
+\MARSCodeLabel{Range counter: setup, test, write, and update}
+\begin{minted}{mars-idea}
 .text
 .globl main
 main:
@@ -278,8 +495,8 @@ branch directly to \texttt{done}. The table body and the \texttt{nop} are skippe
 A program that loads every table byte but stores only the last mask can leave the
 same final display as the complete counter. It has not performed the requested
 sequence. A device interaction is an ordered history of transactions, not just
-a final register or picture. This is why the project's checks observe the count,
-order, width, address and values of actual stores.
+a final register or picture. Inspect the count, order, width, address and value
+of each store when checking this behavior.
 
 If the output skips every second entry, inspect the table-address increment.
 An increment of two advances two bytes. If the output never stops, inspect whether
@@ -292,6 +509,7 @@ fault: it violates the forbidden-slot rule. A label between those instructions
 does not create an intervening instruction. Keep the safe \texttt{nop} while
 learning to follow both paths.
 
+\enlargethispage{4\baselineskip}
 \section{Write a different loop with the same contract}
 
 In a separate version, retain an exclusive end address rather than a remaining
