@@ -100,6 +100,14 @@ Before calling a debugger display wrong, ask which width and interpretation it
 is using. A signed 64-bit display of \texttt{0x0000000000000080} correctly shows
 128: bit 63 is zero. Reading just the low byte as signed gives a different answer.
 
+Use that distinction before looking at an instruction. Suppose a register shows
+\texttt{0x00000000000000FF}. As a complete signed 64-bit value it is 255. Its
+low eight bits, interpreted as a signed byte, represent $-1$. No register bit
+changed between those answers; only the width and interpretation changed. To
+make a later 64-bit calculation use $-1$, the program must \emph{extend} that
+signed byte into the register. Predict the resulting upper bits before reading
+the next section.
+
 \section{Extending a value to register width}
 
 Suppose a byte's bits must become a value in a 64-bit register. For an unsigned
@@ -133,6 +141,12 @@ For input 150, the mask produces \texttt{0x0000000000000096}. The following
 We now have two full-width values that preserve the two meanings of one byte.
 The masked source also satisfies \texttt{seb}'s requirement for a sign-extended
 32-bit source value: its bit 31 and all higher bits are zero.
+
+For the preceding \texttt{0xFF} prediction, zero extension gives
+\texttt{0x00000000000000FF}; sign extension gives
+\texttt{0xFFFFFFFFFFFFFFFF}. Reading only the final two digits would conceal
+the operation that produced each value. Record the complete destination when
+you compare a prediction with Debug.
 
 \section{A complete byte inspector}
 

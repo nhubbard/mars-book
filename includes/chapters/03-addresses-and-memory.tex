@@ -8,10 +8,11 @@ Memory provides that storage. To use it correctly, we must distinguish a locatio
 from the contents of that location, and specify how many bytes an instruction
 reads or writes.
 
-Our program will write one RGB color into memory, replace its blue component,
-and read the result back. MARS's Bitmap Display can show the color, but the memory
-bytes will be our precise evidence. We will also keep a recognizable value beside
-the pixel and check that changing one byte does not damage its neighbor.
+We will first change an ordinary stored number. Then our complete program will
+write one RGB color into memory, replace its blue component, and read the result
+back. MARS's Bitmap Display can show the color, but the memory bytes will be our
+precise evidence. We will also keep a recognizable value beside the pixel and
+check that changing one byte does not damage its neighbor.
 
 \section{A location has an address}
 
@@ -23,28 +24,52 @@ bytes are at \texttt{0x10010001}, \texttt{0x10010002} and \texttt{0x10010003}.
 The next nonoverlapping word can begin at \texttt{0x10010004}.
 
 A label gives us a name for a location without repeating its numerical address
-throughout the source. In the declaration \texttt{pixel: .word 0}, the label
-\texttt{pixel} names the first byte of a four-byte object, and \texttt{.word 0}
-reserves those bytes with an initial value of zero. On this MIPS64 target,
+throughout the source. In the declaration \texttt{sample: .word 7}, the label
+\texttt{sample} names the first byte of a four-byte object, and \texttt{.word 7}
+reserves those bytes with an initial value of seven. On this MIPS64 target,
 \texttt{.word} still describes four bytes. The general-purpose registers have
 eight bytes each; that does not change the directive's storage size.
 
-The instruction \texttt{la \$t0, pixel} puts the label's address in
+The instruction \texttt{la \$t0, sample} puts the label's address in
 \texttt{\$t0}. It does not read the word stored at that address. We can think of
 the register as holding a pointer: a value our program uses to locate an object.
 An address in a register is still a bit pattern. The subsequent instruction
 determines whether to use it as a location or as an arithmetic operand.
 
-For the complete program below, select MARS's Default memory layout. Its first
-static data word is at \texttt{0x10010000}. Keeping \texttt{pixel} first lets the
-display header and the label refer to the same location. In ordinary code, using
-the label avoids depending on that numerical address. Here, the display interface
-also needs a known base, so the data order is part of the example's contract.
+\section{Change an ordinary word first}
+
+Use that declaration for a small trace. The following source fragments describe
+three operations, not a complete program: \texttt{la \$t0, sample} obtains the address;
+\texttt{sw \$t1, 0(\$t0)} writes the low 32 bits of \texttt{\$t1} there; and
+\texttt{lw \$t2, 0(\$t0)} reads the stored word into \texttt{\$t2}.
+Assume \texttt{\$t1} already contains 9. The store changes the four bytes
+named by \texttt{sample} from the representation of 7 to that of 9. It does not
+change \texttt{\$t0} or \texttt{\$t1}. The load then puts 9 in \texttt{\$t2}
+without changing those bytes again.
+
+\begin{center}
+  \begin{tabular}{lll}
+    \toprule
+    Execution boundary & Word at \texttt{sample} & \texttt{\$t2} \\
+    \midrule
+    Before the store   & 7 & Not yet read \\
+    After the store    & 9 & Not yet read \\
+    After the load     & 9 & 9 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+The high-level statement \texttt{sample = 9} hides the location calculation and
+store; \texttt{copy = sample} hides the later load. The assembly operations make
+both transfers visible. Predict what happens if the load comes \emph{before}
+the store: \texttt{\$t2} keeps 7 even after memory later holds 9. A register
+copy does not track subsequent writes to its source location. The color program
+will use the same rule with more interesting bytes.
 
 \section{Moving a word between registers and memory}
 
-We will put a color value in \texttt{\$t1} and its destination address in
-\texttt{\$t0}. The instruction \texttt{sw \$t1, 0(\$t0)} stores the low 32 bits
+The complete example will put a color value in \texttt{\$t1} and its destination
+address in \texttt{\$t0}. The instruction \texttt{sw \$t1, 0(\$t0)} stores the low 32 bits
 of \texttt{\$t1} into four bytes beginning at that address. The letters
 \texttt{sw} abbreviate ``store word.'' The source register is the first operand.
 Neither source register is erased or advanced by the store.
@@ -68,6 +93,12 @@ from Chapter~\ref{revision:integer-representation} apply when a value comes from
 memory as well as when it comes from another register.
 
 \section{Four bytes make one color word}
+
+For the complete program below, select MARS's Default memory layout. Its first
+static data word is at \texttt{0x10010000}. Keeping \texttt{pixel} first lets the
+display header and the label refer to the same location. In ordinary code, using
+the label avoids depending on that numerical address. Here, the display interface
+also needs a known base, so the data order is part of the example's contract.
 
 The MARS display interprets the low 24 bits of a word as red, green and blue
 components in the form \texttt{0x00RRGGBB}. Each component occupies eight bits and
