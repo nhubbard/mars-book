@@ -20,6 +20,50 @@ must calculate a valid address and choose the correct load or store width.
 
 \input{includes/figures/arrays/word-array}
 
+For an indexed update, first convert an element number into a byte
+displacement. With index two, a word element starts eight bytes after the
+base. \texttt{dsll \$t1, \$t0, 2} shifts the nonnegative index left two
+bits, multiplying it by four for this small valid index. Then full-width
+\texttt{daddu} adds the displacement to the base address. The load and
+store use that computed address; neither invents an implicit array index.
+
+\begin{MARSGroupedComparison}{Increase element two by ten}
+\begin{MARSCompareGroup}{Find the addressed element}
+\MARSJavaColumn
+\begin{minted}{java}
+int index = 2;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 2
+    dsll $t1, $t0, 2
+    la $t2, values
+    daddu $t3, $t2, $t1
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Read, change, and store that one word}
+\MARSJavaColumn
+\begin{minted}{java}
+values[index] += 10;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    lw $t4, 0($t3)
+    addiu $t4, $t4, 10
+    sw $t4, 0($t3)
+\end{minted}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
+
+The complete \texttt{code/labs/array-index-update.asm} declares the four
+words, supplies an entry and exit, and leaves 17 in element two while
+the neighboring 5 and 9 stay unchanged. An index remains useful when the
+program needs the element number later, such as reporting a search result.
+Advancing a pointer by four is simpler when a loop only walks through
+consecutive words. In either form, establish $0\leq i<4$ before forming
+and using the element address. Java's bounds check does not appear
+automatically in the assembly version.
+
 \begin{MARSExercise}{Find a neighboring element}
 If the base is \texttt{0x10010000}, write the address of element 2 and the
 four addresses its \texttt{lw} touches. Predict the first address beyond this
@@ -35,17 +79,72 @@ pointer four bytes and decreases the count. At the zero test it exits before
 another load. The Java and assembly listings describe equivalent sums for
 these four values; they do not prescribe Java's storage layout.
 
-\begin{MARSComparison}{Sum four signed integers}
+\begin{MARSGroupedComparison}{Sum four signed integers}
+\begin{MARSCompareGroup}{Prepare array, bound, and sum}
 \MARSJavaColumn
 \begin{minted}{java}
 int[] values = {3, 5, 7, 9};
 long sum = 0;
-for (int i = 0; i < 4; i++) {
+int i = 0;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    la $t0, values
+    li $t1, 4
+    move $t2, $zero
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test before reading the next element}
+\MARSJavaColumn
+\begin{minted}{java}
+while (i < values.length) {
     sum += values[i];
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+loop:
+    beqzc $t1, done
+    nop
+    lw $t3, 0($t0)
+    daddu $t2, $t2, $t3
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Advance and return to the test}
+\MARSJavaColumn
+\begin{minted}{java}
+    i++;
 }
 \end{minted}
 \MARSAssemblyColumn
 \begin{minted}{mars-idea}
+    daddiu $t0, $t0, 4
+    addiu $t1, $t1, -1
+    bc loop
+done:
+\end{minted}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
+
+The right column is a fragment. \texttt{code/labs/array-sum.asm} supplies
+static data, an entry and a normal exit. At \texttt{done}, the sum is 24,
+the pointer is one word past the array, and no fifth load has occurred.
+That one-past address is a boundary for comparison, not a valid element to
+read. At the start of each iteration, the count states how many elements
+remain and the pointer names the next one.
+
+The complete program includes the declarations and stores the final sum
+in a separate word. Its first zero test occurs before any element load.
+
+\Needspace{28\baselineskip}
+\MARSCodeLabel{A complete four-word sum}
+\begin{minted}{mars-idea}
+.data
+values: .word 3, 5, 7, 9
+sum:    .word 0
+
+.text
+.globl main
+main:
     la $t0, values
     li $t1, 4
     move $t2, $zero
@@ -58,15 +157,11 @@ loop:
     addiu $t1, $t1, -1
     bc loop
 done:
+    la $t4, sum
+    sw $t2, 0($t4)
+    li $v0, 10
+    syscall
 \end{minted}
-\end{MARSComparison}
-
-The right column is a fragment. \texttt{code/labs/array-sum.asm} supplies
-static data, an entry and a normal exit. At \texttt{done}, the sum is 24,
-the pointer is one word past the array, and no fifth load has occurred.
-That one-past address is a boundary for comparison, not a valid element to
-read. At the start of each iteration, the count states how many elements
-remain and the pointer names the next one.
 
 Index-based traversal instead keeps $i$ and computes $\textit{base}+4i$ for
 each access. Pointer traversal advances an address directly. Both need the
@@ -161,6 +256,126 @@ advance the destination pointer by one byte and identify the first store
 that touches the wrong span.
 \end{MARSExercise}
 
+\section{Pass an array to a function}
+
+A function receiving an array needs two pieces of information: where its
+first element begins and how many elements it may read. In this course
+convention, \texttt{\$a0} carries the base address and \texttt{\$a1}
+the count. The pointer alone does not reveal an element count. This is
+an assembly interface for these word values, not a claim about Java's
+internal array-object layout.
+
+\begin{MARSGroupedComparison}{Sum a caller-supplied span}
+\begin{MARSCompareGroup}{Start with a zero result; handle the empty case}
+\MARSJavaColumn
+\begin{minted}{java}
+static long sum(int[] a, int count) {
+    long total = 0;
+    if (count == 0) return total;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+sum_words:
+    move $v0, $zero
+    beqzc $a1, sum_done
+    nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Read exactly count words and advance}
+\MARSJavaColumn
+\begin{minted}{java}
+    for (int i = 0; i < count; i++) {
+        total += a[i];
+    }
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+sum_loop:
+    lw $t0, 0($a0)
+    daddu $v0, $v0, $t0
+    daddiu $a0, $a0, 4
+    addiu $a1, $a1, -1
+    bnezc $a1, sum_loop
+    nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Return the accumulated result}
+\MARSJavaColumn
+\begin{minted}{java}
+    return total;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+sum_done:
+    jrc $ra
+\end{minted}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
+
+The following two stages form one complete runnable source. The caller
+first uses all four words, then calls again with count zero. The second
+base pointer is zero to make an accidental first load immediately
+apparent during debugging.
+
+\MARSCodeLabel{Array-function program: data and two calls}
+\begin{minted}{mars-idea}
+.data
+values: .word 3, 5, 7, 9
+
+.text
+.globl main
+main:
+    la $a0, values
+    li $a1, 4
+    balc sum_words
+    move $s0, $v0
+    move $a0, $zero
+    move $a1, $zero
+    balc sum_words
+    move $s1, $v0
+    li $v0, 10
+    syscall
+\end{minted}
+
+\MARSCodeLabel{Array-function program: the bounded leaf function}
+\begin{minted}{mars-idea}
+sum_words:
+    move $v0, $zero
+    beqzc $a1, sum_done
+    nop
+sum_loop:
+    lw $t0, 0($a0)
+    daddu $v0, $v0, $t0
+    daddiu $a0, $a0, 4
+    addiu $a1, $a1, -1
+    bnezc $a1, sum_loop
+    nop
+sum_done:
+    jrc $ra
+\end{minted}
+
+The caller places the address and count in argument registers, calls
+\texttt{sum\_words}, then retains \texttt{\$v0} before another call
+can replace it. The function uses only caller-clobbered temporary
+\texttt{\$t0} and modifies its argument registers as it advances;
+it has no frame and leaves \texttt{\$sp} unchanged. It assumes a
+nonnegative count no greater than the accessible span. A zero count
+branches before the first \texttt{lw}, so the second call in the complete
+\texttt{code/labs/array-function.asm} may even pass zero as its unused
+base pointer. The two results are 24 and 0 in \texttt{\$s0} and
+\texttt{\$s1}. Java checks subscripts and obtains its array length from
+the object; the assembly function receives an explicit count and must
+trust or check the caller's span contract.
+
+\begin{MARSExercise}{Process another span}
+Write a function that returns the minimum signed word from a nonempty
+span. State what it should do for count zero before coding; a minimum
+cannot be taken from an empty set without a chosen convention. Call it
+on three values, then on a one-element span. Retain the first result
+across the second call without relying on \texttt{\$v0} surviving.
+\end{MARSExercise}
+
 \section{Strings and rows are arrays too}
 
 An \texttt{.asciiz} declaration stores character bytes followed by a zero
@@ -173,6 +388,38 @@ not four. The complete \texttt{code/labs/string-length.asm} leaves length
 this assembly example counts bytes in a simple ASCII string, so the two are
 not generally identical for arbitrary text.
 
+\Needspace{23\baselineskip}
+\MARSCodeLabel{A complete zero-terminated ASCII traversal}
+\begin{minted}{mars-idea}
+.data
+message: .asciiz "MARS"
+
+.text
+.globl main
+main:
+    la $t0, message
+    move $t1, $zero
+loop:
+    lbu $t2, 0($t0)
+    beqzc $t2, done
+    nop
+    daddiu $t0, $t0, 1
+    addiu $t1, $t1, 1
+    bc loop
+done:
+    li $v0, 10
+    syscall
+\end{minted}
+
+At the final test, \texttt{\$t0} points to the zero byte and
+\texttt{\$t1}=4. The zero is a sentinel: it supplies the stopping
+condition instead of a separate count. This works only if a terminator
+exists within an accessible object. For data with an explicit byte
+length, use that length to bound every load; do not scan beyond the
+allocation hoping to encounter zero. Advancing the pointer by one byte
+matches the character-byte storage, regardless of the 64-bit width of
+the pointer register.
+
 A two-dimensional array stored row by row is \emph{row-major}. For a grid
 with three columns of four-byte integers, element $(r,c)$ begins at
 $\textit{base}+4(3r+c)$. Moving to the next column adds four bytes;
@@ -181,11 +428,76 @@ reset the column count at each new row. Later image code uses the same
 address reasoning with a larger row stride and different source and
 output representations.
 
+\input{includes/figures/arrays/rectangular-grid}
+
+For the ordinary grid \texttt{1, 2, 3 / 4, 5, 6}, the first word of row
+one begins 12 bytes after the first word of row zero. The program below
+keeps the current row base in \texttt{\$t6}; \texttt{\$t5} walks across
+that row. At the next row, it advances the base by 12, rather than
+reusing the exhausted inner cursor as an unexplained address. The
+separate row and column tests prevent a seventh load.
+
+\Needspace{36\baselineskip}
+\MARSCodeLabel{A complete two-by-three grid sum}
+\begin{minted}{mars-idea}
+.data
+grid: .word 1, 2, 3, 4, 5, 6
+
+.text
+.globl main
+main:
+    la $t6, grid
+    move $t0, $zero      # row
+    move $t4, $zero      # sum
+row_test:
+    slti $t3, $t0, 2
+    beqzc $t3, grid_done
+    nop
+    move $t1, $zero      # column
+    move $t5, $t6        # current row cursor
+column_test:
+    slti $t3, $t1, 3
+    beqzc $t3, next_row
+    nop
+    lw $t2, 0($t5)
+    daddu $t4, $t4, $t2
+    daddiu $t5, $t5, 4
+    daddiu $t1, $t1, 1
+    bc column_test
+next_row:
+    daddiu $t6, $t6, 12
+    daddiu $t0, $t0, 1
+    bc row_test
+grid_done:
+    li $v0, 10
+    syscall
+\end{minted}
+
+\texttt{code/labs/grid-sum.asm} leaves 21 in \texttt{\$t4}. After
+row zero, the inner cursor is one word beyond that row; resetting it
+from the new row base is what makes row one start at value four.
+The same loop structure could visit a rectangular array of another
+element width by changing both the within-row step and the row stride.
+
 \begin{MARSExercise}{Calculate a row address}
 For a two-row, three-column word grid beginning at \texttt{0x10010000},
 find the byte addresses of $(0,2)$ and $(1,1)$. Then describe the two loop
 counters needed to visit all six elements once in row-major order. Mark the
 first address outside the allocation.
+Modify the grid sum to store twice each word back into its own position,
+leaving neighboring rows intact. Then construct a two-by-two grid of
+different values and predict the sum at every row boundary before running.
+\end{MARSExercise}
+
+\begin{MARSExercise}{Build an ordinary array transformation}
+Write a complete program that reverses four signed words in place. Use two
+pointers, one at the first word and one at the last, and swap only while
+the left pointer is before the right pointer. Draw the addresses touched
+by the first swap and predict the array after each iteration. Test an
+even-length case and a one-element case. As a separate variation, pass a
+base pointer and count to a function that returns the maximum word;
+decide what count zero means before making the first load. Neither task
+needs a bitmap or device.
 \end{MARSExercise}
 
 \section{Distinguish the two representations}

@@ -99,32 +99,68 @@ patterns mean. For a two-way Java choice, both paths must join after assigning
 one result. The earlier fragment shows the join; this complete register-only
 program makes the paths runnable.
 
-\begin{MARSComparison}{Choose the larger small integer}
+\begin{MARSGroupedComparison}{Choose the larger small integer}
+\begin{MARSCompareGroup}{Prepare inputs and a result}
 \MARSJavaColumn
 \begin{minted}{java}
 long a = 3;
 long b = 5;
 long larger;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    li $t0, 3
+    li $t1, 5
+    # The result will be in $t3.
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Evaluate the condition}
+\MARSJavaColumn
+\begin{minted}{java}
 if (a < b) {
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    slt $t2, $t0, $t1
+    beqzc $t2, use_a
+    nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Take the true path and skip the other assignment}
+\MARSJavaColumn
+\begin{minted}{java}
     larger = b;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    move $t3, $t1
+    bc chosen
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Take the false path when the test fails}
+\MARSJavaColumn
+\begin{minted}{java}
 } else {
     larger = a;
 }
 \end{minted}
 \MARSAssemblyColumn
 \begin{minted}{mars-idea}
-    li $t0, 3
-    li $t1, 5
-    slt $t2, $t0, $t1
-    beqzc $t2, use_a
-    nop
-    move $t3, $t1
-    bc chosen
 use_a:
     move $t3, $t0
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Both paths join with one result}
+\MARSJavaColumn
+\begin{minted}{java}
+// Both paths have assigned larger.
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
 chosen:
 \end{minted}
-\end{MARSComparison}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
 
 The assembly lines are a fragment: the runnable source below includes its
 entry and exit. \texttt{slt} writes one when the signed first source is less
@@ -169,12 +205,123 @@ For \texttt{||}, branch to the true path as soon as either test succeeds.
 Do not combine condition values with bitwise AND if evaluating the second
 condition may have a side effect or should be skipped.
 
+An \texttt{if} without \texttt{else} keeps an initial result when its
+condition fails. For \texttt{positive = 0; if (a > 0) positive = 1;},
+start \texttt{\$t2} at zero. \texttt{slt \$t3, \$zero, \$t0} tests whether
+the signed \texttt{a} in \texttt{\$t0} is positive. A zero result branches
+past \texttt{li \$t2, 1}; there is no second assignment to skip.
+
+An \texttt{else if} chain needs another test only when the preceding one
+fails. The example below stores $-1$, zero, or 1 in \texttt{\$t4} for
+$a<b$, $a=b$, or $a>b$. It uses a second signed comparison to distinguish
+equality from greater-than. The \texttt{bc ordered} instructions prevent
+either completed path from falling into the next path.
+
+\begin{MARSGroupedComparison}{Three-way signed ordering}
+\begin{MARSCompareGroup}{Try the first condition}
+\MARSJavaColumn
+\begin{minted}{java}
+int order;
+if (a < b) {
+    order = -1;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    slt $t3, $t0, $t1
+    beqzc $t3, try_greater
+    nop
+    li $t4, -1
+    bc ordered
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{The second test runs only after the first fails}
+\MARSJavaColumn
+\begin{minted}{java}
+} else if (a > b) {
+    order = 1;
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+try_greater:
+    slt $t3, $t1, $t0
+    beqzc $t3, equal
+    nop
+    li $t4, 1
+    bc ordered
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Equality falls through; the other paths rejoin}
+\MARSJavaColumn
+\begin{minted}{java}
+} else {
+    order = 0;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+equal:
+    move $t4, $zero
+ordered:
+\end{minted}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
+
+Short-circuit evaluation also has an observable path. The following
+worked translation starts with \texttt{both=0}. If \texttt{a} is not
+positive, it branches directly to \texttt{after\_both}; the instruction
+that tests \texttt{b} is never executed. Only two successful tests reach
+the assignment of one. Here the inputs are ordinary register values,
+so skipping the second test changes no data, but it still determines the
+control path.
+
+\begin{MARSGroupedComparison}{Short-circuit AND}
+\begin{MARSCompareGroup}{Prepare the result and test the left operand}
+\MARSJavaColumn
+\begin{minted}{java}
+int both = 0;
+if (a > 0 && b > 0) {
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    move $t5, $zero
+    slt $t3, $zero, $t0
+    beqzc $t3, after_both
+    nop
+\end{minted}
+\end{MARSCompareGroup}
+\begin{MARSCompareGroup}{Test the right operand only if needed}
+\MARSJavaColumn
+\begin{minted}{java}
+    both = 1;
+}
+\end{minted}
+\MARSAssemblyColumn
+\begin{minted}{mars-idea}
+    slt $t3, $zero, $t1
+    beqzc $t3, after_both
+    nop
+    li $t5, 1
+after_both:
+\end{minted}
+\end{MARSCompareGroup}
+\end{MARSGroupedComparison}
+
+These comparisons are parts of the complete
+\texttt{code/labs/condition-choices.asm}. With $a=3$ and $b=5$, its
+positive flag is one, order is $-1$, and both-positive flag is one. Change
+$a$ to zero: the first test in the AND condition branches away before
+the test of $b$. For an OR condition, reverse the early branch: a true
+left operand goes directly to the true path.
+
 \begin{MARSExercise}{Trace an if/else}
 Replace the inputs with $-1$ and 1. Predict the condition and chosen value
 with \texttt{slt}, then with \texttt{sltu}. Remove \texttt{bc chosen} in a
 copy and identify the first wrong assignment. Restore it and construct a
 condition that selects seven when two register inputs are equal and nine
 otherwise.
+Then change the three-way example to make the inputs equal and predict
+which tests run. Construct an \texttt{if} without \texttt{else} that leaves
+an initial value intact when its condition fails.
 \end{MARSExercise}
 
 \section{Count and accumulate}
@@ -212,6 +359,25 @@ this fragment; it is \texttt{code/labs/countdown-sum.asm}. At each visit to
 \texttt{loop}, the count says how many positive terms remain. A zero count
 branches before the addition. For this supplied nonnegative input, every
 body execution reduces the count, so the loop terminates.
+
+\Needspace{19\baselineskip}
+\MARSCodeLabel{A complete countdown-sum program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    li $t0, 4
+    move $t1, $zero
+loop:
+    beqzc $t0, finished
+    nop
+    daddu $t1, $t1, $t0
+    daddiu $t0, $t0, -1
+    bc loop
+finished:
+    li $v0, 10
+    syscall
+\end{minted}
 
 \begin{center}
   \begin{tabular}{rrrr}
@@ -293,6 +459,107 @@ body, reset the inner count to three. A shared counter that is never reset
 can finish the first row and skip the second. Draw the two test boundaries
 before writing nested branches.
 
+The different test positions are easiest to see when the condition starts
+false. Set \texttt{i=3} and test \texttt{i<3}. A pre-test \texttt{while}
+or \texttt{for} executes its body zero times. A \texttt{do/while} executes
+its body once, increments \texttt{i} to four, and only then discovers that
+the condition is false. This is a behavioral difference, not a difference
+in how the same three successful iterations are spelled.
+
+The next complete program visits a two-row, three-column rectangle using
+only counters. \texttt{\$t0} is the row, \texttt{\$t1} is the column, and
+\texttt{\$t2} counts visits. The inner count is reset immediately after
+each successful outer test. The two bounds are exclusive.
+
+\Needspace{27\baselineskip}
+\MARSCodeLabel{A complete ordinary nested-loop program}
+\begin{minted}{mars-idea}
+.text
+.globl main
+main:
+    move $t0, $zero      # row
+    move $t2, $zero      # visits
+outer_test:
+    slti $t3, $t0, 2
+    beqzc $t3, done
+    nop
+    move $t1, $zero      # reset column
+inner_test:
+    slti $t3, $t1, 3
+    beqzc $t3, next_row
+    nop
+    daddiu $t2, $t2, 1
+    daddiu $t1, $t1, 1
+    bc inner_test
+next_row:
+    daddiu $t0, $t0, 1
+    bc outer_test
+done:
+    li $v0, 10
+    syscall
+\end{minted}
+
+\texttt{code/labs/nested-count.asm} leaves six in \texttt{\$t2}.
+The diagram in Figure~\ref{fig:control-nested-loops} separates the
+outer and inner tests. The trace below records the row and column just
+before each visit, followed by the visit count after the body.
+
+\input{includes/figures/control/nested-loops}
+
+\begin{center}
+  \begin{tabular}{ccc}
+    \toprule
+    Row & Column & Visits after body \\
+    \midrule
+    0 & 0 & 1 \\ 0 & 1 & 2 \\ 0 & 2 & 3 \\
+    1 & 0 & 4 \\ 1 & 1 & 5 \\ 1 & 2 & 6 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+At \texttt{inner\_test}, the invariant is that \texttt{\$t2} counts
+exactly the completed visits and \texttt{\$t1} names the next column.
+At \texttt{outer\_test}, all earlier rows are complete. A successful
+inner pass increases the column, so it eventually reaches three; a
+completed row increases the row, so it eventually reaches two. These
+facts explain both the six visits and termination for this bounded input.
+Removing the inner reset makes row one start with column three, so the
+second row receives no visits.
+
+A \texttt{break} from the inner loop branches to \texttt{next\_row}:
+it skips the remaining columns but still allows the outer loop to advance.
+A \texttt{continue} branches to the inner update, not directly to
+\texttt{inner\_test}; otherwise the same column could be tested forever.
+If the body later contains a condition that skips a visit, place an
+\texttt{inner\_update} label immediately before the column increment and
+branch there. An outer-loop \texttt{break} instead branches to
+\texttt{done}. The destination expresses which repetition ends.
+
+This optional replacement for the nested program's visit and column-update
+lines makes those destinations concrete. It skips column one in every row;
+once the visit count reaches two, it leaves the inner loop. The
+\texttt{nop} after each conditional compact branch is a safe following
+instruction on the not-taken path, not an action performed on a taken path.
+
+\MARSCodeLabel{An inner-loop continue and break fragment}
+\begin{minted}{mars-idea}
+    li $t7, 1
+    beqc $t1, $t7, inner_update  # continue
+    nop
+    li $t7, 2
+    beqc $t2, $t7, next_row     # break inner loop
+    nop
+    daddiu $t2, $t2, 1
+inner_update:
+    daddiu $t1, $t1, 1
+    bc inner_test
+\end{minted}
+
+The fragment is not a second complete program. Replace the original
+visit/update span in a working copy to test it. Branching straight to
+\texttt{inner\_test} for the continue would skip the column update and
+repeat the same column forever.
+
 \begin{MARSExercise}{Construct another loop}
 Write a complete register-only program that sums 1 through 5 with a count-up
 loop. Predict the index and sum at each test before running. Then change the
@@ -300,6 +567,11 @@ bound to zero. Explain why a \texttt{while} loop performs no addition but a
 \texttt{do/while} version would perform one. In a faulty copy, omit the
 index increment and identify the first repeated state that proves the loop
 cannot terminate.
+For the nested program, predict the final visit count if the inner reset
+is removed. Then add a condition that skips the visit at row zero,
+column one while still advancing the column. Finally, construct a
+different two-counter program that counts the four pairs with
+$0\leq\texttt{row}<2$ and $0\leq\texttt{column}<2$.
 \end{MARSExercise}
 
 \section{A device address has an interface}
@@ -349,6 +621,15 @@ $2+4=6$, or \texttt{0x06}. A lookup table stores these designs as bytes, so the
 loop does not need a different branch for every shape. Index zero selects mask
 \texttt{0x3F}; index one selects \texttt{0x06}. The index and the selected mask
 are different values with different jobs.
+
+\input{includes/figures/control/seven-segments}
+
+Reading a mask in binary makes the figure actionable: \texttt{0x3F} is
+\texttt{00111111}, so bits 0--5 are on and bits 6--7 are off. Adding the
+decimal point gives \texttt{0xBF}, or \texttt{10111111}; only bit 7
+changes. For one, \texttt{0x06} is \texttt{00000110}, selecting the two
+right bars. These are device conventions, not the numerical bits of the
+digit being displayed.
 
 \section{Describe the loop's state}
 

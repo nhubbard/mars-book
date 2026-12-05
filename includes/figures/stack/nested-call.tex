@@ -1,17 +1,25 @@
 \begin{figure}[htbp]
   \centering
-  \small
-  \begin{tabular}{lll}
-    \toprule
-    Moment & Stack pointer & Frame slot at new \texttt{\$sp+8} \\
-    \midrule
-    Before \texttt{twice\_sum} & Aligned incoming value & No frame owned \\
-    After subtracting 16 & Incoming value $-16$ & Reserved, not initialized by subtraction \\
-    After \texttt{sd \$ra, 8(\$sp)} & Same lower value & Incoming return address saved \\
-    During inner \texttt{add\_two} & Same lower value & Saved address survives new \texttt{\$ra} \\
-    After load and release & Incoming value restored & Slot no longer owned \\
-    \bottomrule
-  \end{tabular}
-  \caption{A frame reserves storage first; a store saves the caller's continuation. Releasing the frame restores ownership, not the old bytes.}
+  \begin{tikzpicture}[x=1cm,y=.95cm,alt={Before the nested function, the incoming stack pointer S marks caller-owned storage. Subtracting 16 reserves a new 16-byte frame below S. Bytes at new stack pointer plus zero through seven are unused padding; plus eight through fifteen hold the saved incoming return address after sd. The inner leaf call changes the ra register but not this saved slot. Loading it and adding 16 restores stack pointer S; frame bytes are not erased.}]
+    \node[font=\small\bfseries] at (1.8,3.4) {Before reservation};
+    \node[font=\small\bfseries] at (7.2,3.4) {During nested call};
+    \draw (0,2.1) rectangle (3.6,3.0);
+    \node[font=\small] at (1.8,2.55) {caller-owned storage};
+    \draw[->,thick] (-.2,2.05) -- (0,2.05);
+    \node[anchor=east,font=\small] at (-.25,2.05) {$S$: incoming \texttt{\$sp}};
+    \draw (5.2,2.1) rectangle (9.2,3.0);
+    \node[font=\small] at (7.2,2.55) {caller-owned storage};
+    \draw (5.2,1.2) rectangle (9.2,2.1);
+    \node[font=\small] at (7.2,1.65) {saved incoming \texttt{\$ra}};
+    \draw (5.2,.3) rectangle (9.2,1.2);
+    \node[font=\small] at (7.2,.75) {reserved padding};
+    \draw[->,thick] (4.95,.25) -- (5.2,.25);
+    \node[anchor=east,font=\small] at (4.9,.25) {$S-16$: new \texttt{\$sp}};
+    \node[anchor=west,font=\scriptsize] at (9.3,1.65) {offsets 8--15};
+    \node[anchor=west,font=\scriptsize] at (9.3,.75) {offsets 0--7};
+    \draw[-{Stealth[length=2mm]},thick] (3.75,2.6) -- (4.95,1.55)
+      node[midway,above,sloped,font=\scriptsize] {subtract 16; store};
+  \end{tikzpicture}
+  \caption{Reservation changes ownership, not bytes. \texttt{sd} saves the return address; the inner call may then replace \texttt{\$ra}. Loading it and releasing 16 bytes restores the incoming pointer without erasing the old slot.}
   \label{fig:stack-nested-call}
 \end{figure}

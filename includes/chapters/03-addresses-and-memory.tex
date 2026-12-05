@@ -220,6 +220,66 @@ misaligned ordinary access in hardware or through a trap-and-emulate path;
 alignment can still affect cost. An access can also be invalid because it reaches
 the wrong object or an unavailable address.
 
+The following complete program lets us compare all four widths without a
+device. The first two loads read the same halfword pattern, \texttt{0xFFFE}.
+\texttt{lh} sign-extends it to $-2$; \texttt{lhu} zero-extends it to 65534.
+The halfword store changes only \texttt{half\_value}, leaving the adjacent
+\texttt{half\_guard} at \texttt{0x2468}. The doubleword has nonzero bits in
+both 32-bit halves, so a word load cannot stand in for \texttt{ld}.
+
+\Needspace{30\baselineskip}
+\MARSCodeLabel{A complete halfword and doubleword experiment}
+\begin{minted}{mars-idea}
+.data
+.align 3
+half_value: .half -2
+half_guard: .half 0x2468
+.align 3
+wide_value: .dword 0x123456789abcdef0
+wide_copy:  .dword 0
+
+.text
+.globl main
+main:
+    la $t0, half_value
+    lh $t1, 0($t0)
+    lhu $t2, 0($t0)
+    li $t3, 0x1357
+    sh $t3, 0($t0)
+    lh $t4, 0($t0)
+    lhu $t5, 2($t0)
+    la $t6, wide_value
+    ld $t7, 0($t6)
+    sd $t7, 8($t6)
+    lw $t8, 0($t6)
+    lwu $t9, 0($t6)
+observe:
+    li $v0, 10
+    syscall
+\end{minted}
+
+Run \texttt{code/labs/memory-widths.asm} and pause at \texttt{observe},
+before the exit setup executes. The expected register values are
+\texttt{\$t1=0xFFFFFFFFFFFFFFFE}, \texttt{\$t2=0x000000000000FFFE},
+\texttt{\$t4=0x1357}, \texttt{\$t5=0x2468}, and
+\texttt{\$t7=0x123456789ABCDEF0}. The copied doubleword has the same
+64-bit value. In this little-endian layout, the low word contains
+\texttt{0x9ABCDEF0}; \texttt{lw} sign-extends it in \texttt{\$t8}, while
+\texttt{lwu} zero-extends it in \texttt{\$t9}. The upper
+\texttt{0x12345678} is absent from both word-load results. Changing
+\texttt{sd} to \texttt{sw} copies only four bytes; inspect the eight bytes
+of \texttt{wide\_copy} to see exactly which half remains zero.
+
+To inspect an ordinary object in Debug, first pause after \texttt{la}
+has run and read the address in \texttt{\$t0} or \texttt{\$t6}. In the
+\emph{Memory} tab, enter that address and use \emph{Go}. Read the
+\emph{Bytes} column at successive addresses; the \emph{Words} view groups
+four of those bytes into a numerical word. Step over \texttt{sh} or
+\texttt{sd} and compare the same addresses again. An earlier register
+copy, such as \texttt{\$t1}, still holds the value loaded before the
+store. The diagram in Figure~\ref{fig:memory-byte-addresses} shows why
+the address is a location while the register contains a copy.
+
 \begin{MARSExercise}{Select the width}
 A byte at an address contains \texttt{0xFF} and a neighboring byte contains
 \texttt{0x42}. Predict the complete register result of \texttt{lb} and
@@ -227,6 +287,9 @@ A byte at an address contains \texttt{0xFF} and a neighboring byte contains
 \texttt{0x12345678}, identify which bytes \texttt{sb}, \texttt{sh}, and
 \texttt{sw} replace when each stores to an otherwise empty object. Explain
 why changing a store mnemonic cannot change its base register.
+In the complete experiment above, predict the eight bytes of
+\texttt{wide\_copy} after replacing \texttt{sd} with \texttt{sw}.
+Which register still proves that the original value had nonzero upper bits?
 \end{MARSExercise}
 
 \section{Find the byte order}
